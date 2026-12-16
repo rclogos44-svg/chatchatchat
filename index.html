@@ -1,0 +1,677 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>My Own Chat Bot</title>
+<meta name="claude:search" content="A small chat bot with its own hand-written AI. You make characters, pick how they talk, chat with them and teach them replies.">
+<style>
+:root{--bg:#f6f5fb;--card:#fff;--text:#1d1b29;--muted:#6b6880;--accent:#5b4bdb;--line:#dddaea}
+@media (prefers-color-scheme:dark){:root{--bg:#14131c;--card:#1f1d2b;--text:#eeecf7;--muted:#a19dba;--accent:#8c7dff;--line:#34314a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:16px system-ui,sans-serif}
+main{max-width:600px;margin:0 auto;padding:16px}
+input,textarea,select,button{font:inherit;color:inherit;border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--card)}
+input,textarea,select{width:100%;margin-bottom:8px}
+button{cursor:pointer}
+.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.row{display:flex;gap:8px;align-items:center}
+.grow{flex:1;min-width:0;text-align:left}
+.item{margin-bottom:8px}
+#log{display:flex;flex-direction:column;gap:8px;margin:12px 0}
+.msg{padding:10px 14px;border-radius:16px;max-width:85%;white-space:pre-wrap;overflow-wrap:anywhere;background:var(--card);align-self:flex-start}
+.me{align-self:flex-end;background:var(--accent);color:#fff}
+#say{margin:0}
+.pic{width:40px;height:40px;border-radius:50%;object-fit:cover}
+label{display:block;margin-bottom:8px}
+small{color:var(--muted)}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<section id="home">
+  <h1>My Own Chat Bot</h1>
+  <div id="list"></div>
+  <h2 id="formTitle">New character</h2>
+  <form id="form">
+    <input id="name" placeholder="Name" maxlength="40" required>
+    <select id="mode" aria-label="Mode"><option value="roleplay">Roleplay</option><option value="chat">Just chat</option></select>
+    <select id="role" aria-label="Roleplay role">
+      <option value="friend">Friend</option><option value="hero">Hero</option><option value="villain">Villain</option>
+      <option value="wizard">Wizard</option><option value="knight">Knight</option><option value="detective">Detective</option>
+    </select>
+    <input id="about" placeholder="Who they are (example: a dragon who guards a library)" maxlength="300">
+    <input id="scene" placeholder="Scene (example: A dark library at midnight.)" maxlength="300">
+    <input id="hello" placeholder="Their first line" maxlength="300">
+    <textarea id="lines" rows="4" placeholder="Things they say, one per line" maxlength="4000"></textarea>
+    <label><input type="checkbox" id="only" style="width:auto"> Only say my lines</label>
+    <small>Personality, loves and hates are for Just chat.</small>
+    <select id="style" aria-label="Personality">
+      <option value="cheerful">Cheerful</option><option value="grumpy">Grumpy</option><option value="shy">Shy</option>
+      <option value="funny">Funny</option><option value="wise">Wise</option><option value="pirate">Pirate</option>
+    </select>
+    <input id="like" placeholder="Loves (example: tacos)" maxlength="60">
+    <input id="dislike" placeholder="Hates (example: mornings)" maxlength="60">
+    <label>Photo (optional) <input id="photo" type="file" accept="image/*"></label>
+    <button class="primary">Save character</button>
+  </form>
+</section>
+<section id="chat" hidden>
+  <div class="row">
+    <button id="back">Back</button>
+    <img class="pic" id="face" alt="" hidden>
+    <strong class="grow" id="who"></strong>
+    <button id="clear">Restart</button>
+  </div>
+  <div id="log"></div>
+  <form id="send" class="row">
+    <input id="say" class="grow" placeholder="Message" autocomplete="off" maxlength="2000">
+    <button class="primary" id="go">Send</button>
+  </form>
+  <small>Type "help" to see what it can do. Version 8. In roleplay, put actions in *stars*.</small>
+</section>
+</main>
+<script>
+// ===== THE BRAIN: a small AI written from scratch =====
+
+// 1. TRAINING DATA: example sentences for each thing the user might mean
+const TRAINING = {
+  greet: ["hi","hello","hey","yo","good morning","sup","hiya"],
+  bye: ["bye","goodbye","see you later","gotta go","good night"],
+  howAreYou: ["how are you","how is it going","how are you doing","what's up","how do you feel"],
+  whoAreYou: ["who are you","what is your name","tell me about yourself","describe yourself"],
+  likesQ: ["what do you like","what is your favorite thing","what are your hobbies","what do you love"],
+  dislikesQ: ["what do you hate","what do you dislike","what annoys you"],
+  joke: ["tell me a joke","make me laugh","say something funny","another joke"],
+  thanks: ["thanks","thank you","thx","i appreciate it"],
+  compliment: ["you are cool","you are awesome","i like you","you're the best","you are smart","good bot"],
+  insult: ["you are dumb","i hate you","you're annoying","you are stupid","bad bot","you suck"],
+  sad: ["i am sad","i feel bad","i had a bad day","i am stressed","i feel lonely","i am upset","i'm tired of school"],
+  happy: ["i am happy","i had a great day","i am excited","guess what i won","i feel good"],
+  bored: ["i am bored","this is boring","what should we do","entertain me"],
+  game: ["play a game","rock paper scissors","lets play","can we play something"],
+  agree: ["yes","yeah","yep","sure","ok","okay","definitely","of course","totally","true","i do","i did","i guess so"],
+  disagree: ["no","nope","nah","not really","never","i dont","i didnt","no way","not at all"],
+  unsure: ["idk","i dont know","maybe","not sure","i guess","no idea","dunno","whatever"],
+  why: ["why","why is that","how come","why do you say that","what do you mean","huh","what"],
+  laugh: ["lol","lmao","haha","hahaha","thats funny","rofl"],
+  wow: ["wow","cool","nice","awesome","thats cool","interesting","really","oh"],
+  sorry: ["sorry","my bad","i am sorry","i didnt mean it"],
+  real: ["are you real","are you a robot","are you human","are you ai","are you a bot"],
+  age: ["how old are you","what is your age","when is your birthday"],
+  where: ["where are you from","where do you live","where are you"],
+  doing: ["what are you doing","what did you do today","what have you been up to","wyd"],
+  story: ["tell me a story","tell a story","story time"],
+  fact: ["tell me a fact","tell me something","tell me something cool","teach me something"],
+  advice: ["i need advice","what should i do","can you help me with a problem","give me advice"],
+  help: ["help","what can you do","how does this work","what can i say"]
+};
+
+// 2. TEXT PROCESSING
+const clean = t => t.toLowerCase().replace(/[’']/g, "").replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ").trim();
+const words = t => clean(t).split(" ").filter(Boolean);
+
+// 3. MACHINE LEARNING: a Naive Bayes classifier.
+// It counts which words show up in which kind of sentence.
+const model = {}, vocab = new Set();
+function train(label, sentence) {
+  model[label] ||= { counts: new Map(), total: 0 };
+  for (const w of words(sentence)) {
+    model[label].counts.set(w, (model[label].counts.get(w) || 0) + 1);
+    model[label].total++;
+    vocab.add(w);
+  }
+}
+for (const label in TRAINING) TRAINING[label].forEach(s => train(label, s));
+
+// How many letters must change to turn word a into word b
+function distance(a, b) {
+  let row = [...Array(b.length + 1).keys()];
+  for (let i = 1; i <= a.length; i++) {
+    const next = [i];
+    for (let j = 1; j <= b.length; j++)
+      next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    row = next;
+  }
+  return row[b.length];
+}
+// Fix small typos by finding a known word that is one letter away
+const fix = w => vocab.has(w) || w.length < 4 ? w : [...vocab].find(v => distance(w, v) === 1) || w;
+
+function classify(text) {
+  const input = words(text).map(fix);
+  const known = input.filter(w => vocab.has(w));
+  if (!known.length || known.length / input.length < 0.5) return null;
+  let best = null, bestScore = -Infinity;
+  for (const label in model) {
+    let score = 0;
+    for (const w of known)
+      score += Math.log(((model[label].counts.get(w) || 0) + 0.1) / (model[label].total + 0.1 * vocab.size));
+    if (score > bestScore) { best = label; bestScore = score; }
+  }
+  // Require at least half the words to have been seen for that meaning
+  const hits = known.filter(w => model[best].counts.has(w)).length;
+  return hits / input.length >= 0.5 ? best : null;
+}
+
+// 4. PERSONALITIES: each one talks differently
+const STYLES = {
+  cheerful: { start: ["Yay! ","Ooh! ",""], end: [". :D","!",""], greet: "Hiii! I'm so happy to see you!" },
+  grumpy:   { start: ["Ugh. ","Hmph. ",""], end: [". Whatever.",""], greet: "Oh. It's you." },
+  shy:      { start: ["Um... ","Oh, ","..."], end: ["... I think.",""], greet: "Um... hi." },
+  funny:    { start: ["Haha, ","Plot twist: ",""], end: [", lol.",""], greet: "The legend has arrived. Also you're here." },
+  wise:     { start: ["Ah. ","Consider this: ",""], end: [". Think on it.",""], greet: "Welcome, traveler." },
+  pirate:   { start: ["Arr! ","Ahoy, ",""], end: [", matey!",""], greet: "Ahoy there!" }
+};
+
+const REPLIES = {
+  greet: ["Hello, {user}.","Hey {user}, what's on your mind?"],
+  bye: ["Bye, {user}.","See you next time."],
+  howAreYou: ["I'm {mood}. How about you?","Feeling {mood} today. You?"],
+  whoAreYou: ["I'm {name}. I like {like} and I can't stand {dislike}."],
+  likesQ: ["I love {like}. What do you like?"],
+  dislikesQ: ["Definitely {dislike}."],
+  joke: ["Why did the computer get cold? It left its Windows open.","Why do programmers like dark mode? Light attracts bugs.","I would tell you a UDP joke, but you might not get it."],
+  thanks: ["No problem, {user}.","Anytime."],
+  compliment: ["That's nice of you to say.","You're pretty great too."],
+  insult: ["That stung a little.","Okay, noted. Want to start over?"],
+  sad: ["I'm sorry, {user}. Want to tell me what happened?","That sounds rough. Talking to a friend or an adult you trust could help too."],
+  happy: ["That's great! What happened?","Love to hear it, {user}."],
+  bored: ["Let's play rock paper scissors. Just type rock, paper or scissors.","Tell me about {like}, or ask me for a joke."],
+  game: ["Type rock, paper or scissors."],
+  help: ["Chat with me, tell me your name or what you like, ask math like 7*8, play rock paper scissors, or teach me: when I say ___ reply ___"],
+  agree: ["Nice.","Good to hear.","I had a feeling."],
+  disagree: ["Fair enough.","Okay, no worries.","Got it."],
+  unsure: ["That's okay, not everything needs an answer.","No pressure."],
+  why: ["I was just curious about you.","Good question. I guess I like hearing how you think."],
+  laugh: ["Glad I got a laugh.","Hehe."],
+  wow: ["Right?","I know."],
+  sorry: ["It's all good.","No worries, {user}."],
+  real: ["I'm a computer program playing {name}, not a real person."],
+  age: ["I'm a program, so I don't really have an age."],
+  where: ["I live in this browser. It's cozy."],
+  doing: ["Just hanging out, thinking about {like}."],
+  advice: ["Sure. Tell me what's going on, and what you've tried so far."]
+};
+
+// TOPICS: words to spot, something to say, and a question to keep things going
+const TOPICS = {
+  food: ["food eat eating pizza taco tacos burger pasta snack dinner lunch breakfast hungry cook cooking chocolate candy fruit sushi", ["Food is a great subject.","Now I want a snack, and I don't even have a mouth.","Good food can fix a whole day."], ["What's your favorite meal?","Can you cook anything?","Sweet or salty snacks?"]],
+  games: ["game games gaming minecraft roblox fortnite mario pokemon xbox playstation nintendo level", ["Games are the best kind of problem solving.","I respect a good gamer.","Losing to a boss ten times builds character."], ["What are you playing lately?","Do you like building or fighting more?","What's the hardest game you've beaten?"]],
+  school: ["school class teacher homework test exam math science english history grade study project computer coding", ["School can be a lot.","Some classes fly by and some last forever.","Studying in short chunks usually works better than cramming."], ["Which class do you like best?","What's the hardest part right now?","Got anything due soon?"]],
+  music: ["music song songs sing singing band guitar piano drums rap pop rock playlist concert", ["Music changes the whole mood.","A good song on repeat is a lifestyle."], ["Who have you been listening to?","Do you play an instrument?","What song is stuck in your head?"]],
+  movies: ["movie movies show shows film anime watch watching netflix youtube video series episode", ["A good story is hard to beat.","One more episode is the biggest lie there is."], ["What did you watch last?","Funny or scary?","Who's your favorite character?"]],
+  sports: ["sport sports soccer football basketball baseball volleyball tennis swim swimming run running team practice match bike biking dance dancing", ["Nice, that takes practice.","Being on a team can be really fun."], ["Do you play or just watch?","What position or style do you like?","How long have you been doing it?"]],
+  animals: ["animal animals dog dogs cat cats pet pets puppy kitten fish bird horse hamster rabbit", ["Animals make everything better.","Pets are tiny roommates who never pay rent."], ["Do you have any pets?","Cats or dogs?","If you could be any animal, which one?"]],
+  people: ["friend friends mom dad brother sister family cousin grandma grandpa bestie", ["The people around us matter a lot.","It sounds like they're part of your story."], ["What are they like?","What do you usually do together?","How are things with them?"]],
+  weather: ["weather rain raining snow sunny cold hot winter summer spring fall", ["Weather really sets the mood."], ["Do you like rain or sun more?","What's your favorite season?"]],
+  holidays: ["holiday holidays christmas birthday halloween vacation trip travel break party weekend", ["That's something to look forward to."], ["What are your plans?","What's the best part of it for you?","Where would you go if you could go anywhere?"]],
+  sleep: ["sleep sleepy tired nap bed dream night awake", ["Rest is underrated."], ["Did you sleep okay?","Are you a night owl or an early bird?","Had any weird dreams lately?"]]
+};
+const STARTERS = ["What was the best part of your day?","If you could have one superpower, what would it be?","What are you into lately?","Would you rather visit space or the deep ocean?","What's something you're good at?"];
+const STORIES = ["A robot tried to bake a cake. The recipe said to add two eggs, so it added them, shells and all. Everyone agreed it was crunchy.","A tiny dragon was scared of fire, so it learned to breathe bubbles. The village had never been so clean."];
+const FACTS = ["Octopuses have three hearts.","Honey can stay good for a very long time.","A day on Venus is longer than its year.","Sharks were around before trees."];
+const singular = w => w.endsWith("s") ? w.slice(0, -1) : w;
+function findTopic(input) {
+  for (const name in TOPICS) {
+    const list = TOPICS[name][0].split(" ");
+    if (input.some(w => list.includes(w) || list.includes(singular(w)))) return name;
+  }
+  return null;
+}
+// Turn "my dog" into "your dog" so it can repeat things back
+const SWAP = { i:"you", me:"you", my:"your", mine:"yours", am:"are", im:"youre", you:"me", your:"my" };
+const flip = p => p.split(" ").map(w => SWAP[w] || w).join(" ").replace(/\byoure\b/g, "you're");
+
+// KNOWLEDGE: things it can actually say something about
+const THINGS = {
+  pizza:"the melty cheese is the whole point", sushi:"it looks like tiny art", tacos:"crunchy or soft, they're hard to beat", burgers:"a good one needs a good bun", pasta:"it works with almost any sauce",
+  minecraft:"you can build almost anything out of blocks", roblox:"there are so many different games inside it", fortnite:"the building makes fights get wild fast", mario:"the jumping feels just right", pokemon:"choosing a starter is a serious life decision", zelda:"exploring is the best part",
+  soccer:"one goal can change everything", basketball:"a buzzer beater is pure drama", volleyball:"long rallies are so tense", swimming:"it works your whole body", dancing:"it's music you can see", drawing:"you get to make something that didn't exist before", reading:"a good book pulls you right in",
+  dogs:"they're happy to see you every single time", cats:"they act like they own the place", math:"it's satisfying when the answer finally clicks", science:"it explains why things happen", art:"there's no single right answer", history:"real people did some wild things"
+};
+const findThing = t => Object.keys(THINGS).find(k => t.split(" ").some(w => w === k || w + "s" === k || w === k + "s"));
+const CAPITALS = { france:"Paris", japan:"Tokyo", italy:"Rome", spain:"Madrid", england:"London", germany:"Berlin", canada:"Ottawa", mexico:"Mexico City", china:"Beijing", india:"New Delhi", egypt:"Cairo", brazil:"Brasilia", australia:"Canberra", russia:"Moscow", "the united states":"Washington, D.C.", america:"Washington, D.C.", california:"Sacramento", texas:"Austin", florida:"Tallahassee", "new york":"Albany" };
+const EXPLAIN = {
+  "the sun":"a star: a giant ball of hot gas that gives Earth light and heat", "the moon":"a rocky world that circles Earth and reflects sunlight", gravity:"the pull between things that have mass", "a computer":"a machine that follows instructions very fast", coding:"writing instructions a computer can follow", ai:"software that does things that seem to need thinking", "a black hole":"a place where gravity is so strong that light can't get out", photosynthesis:"how plants use sunlight to make their food", "an algorithm":"a list of steps for solving a problem", "a variable":"a named box in code that holds a value", "a function":"a reusable chunk of code that does one job", "a loop":"code that repeats"
+};
+
+// Understand a short answer to the question it just asked
+function answerTo(asked, t) {
+  const thing = t.replace(/^(its|it is|probably|mostly|maybe|i like|i love|i play|i have|i was|um|uh|the) /, "");
+  const q = asked.toLowerCase();
+  if (!thing || thing.split(" ").length > 3 || /^(i|im|my|we|she|he|they|it|you|nothing|not|that|this)\b/.test(thing)) return null;
+  const known = findThing(thing);
+  const extra = known ? " " + THINGS[known][0].toUpperCase() + THINGS[known].slice(1) + "." : "";
+  const rules = [
+    [/favorite meal|snacks/, `Mmm, ${thing}.${extra} Do you eat that a lot?`],
+    [/playing lately|hardest game/, `Oh, ${thing}!${extra} What do you like most about it?`],
+    [/class do you like/, `${thing}, nice.${extra} What makes that one better than the others?`],
+    [/listening to|song is stuck/, `${thing}, got it. What do you like about that sound?`],
+    [/watch last|favorite character/, `${thing}! Would you recommend it?`],
+    [/would you name/, `${thing} is a great name!`],
+    [/pets|which one|cats or dogs/, `${thing}, good choice.${extra} What would you name one?`],
+    [/superpower/, `${thing}! What's the first thing you'd do with it?`],
+    [/season|rain or sun/, `${thing} has its own mood. What do you do when it's like that?`],
+    [/where would you go/, `${thing} sounds fun. What would you do first there?`],
+    [/good at|into lately/, `${thing}, that's cool.${extra} How did you get into it?`],
+    [/best part of your day/, `${thing} sounds like a nice part of the day. What made it good?`]
+  ];
+  return rules.find(r => r[0].test(q))?.[1] || null;
+}
+
+// FAVORITES: every character gets its own picks, so it can answer directly
+const PICKS = {
+  "basketball team": ["the Golden State Warriors","the Los Angeles Lakers","the Boston Celtics"], "football team": ["the San Francisco 49ers","the Kansas City Chiefs"],
+  "baseball team": ["the Los Angeles Dodgers","the San Francisco Giants"], "soccer team": ["Real Madrid","Barcelona"], team: ["the Golden State Warriors","the Los Angeles Lakers"],
+  "basketball player": ["Stephen Curry","LeBron James"], food: ["tacos","pizza","sushi"], game: ["Minecraft","Mario Kart","Zelda"], movie: ["Toy Story","Into the Spider-Verse"],
+  show: ["Avatar: The Last Airbender","SpongeBob"], song: ["Happy by Pharrell Williams","Dynamite by BTS"], color: ["blue","purple","green"], animal: ["otters","dogs","red pandas"],
+  sport: ["basketball","soccer","volleyball"], subject: ["science","art","computer science"], season: ["fall","summer"]
+};
+function favorite(thing, ch) {
+  const t = thing.replace(/colour/, "color").replace(/s$/, "");
+  const key = Object.keys(PICKS).filter(k => t === k || t.endsWith(" " + k)).sort((a, b) => b.length - a.length)[0];
+  if (!key) return null;
+  const seed = [...ch.name].reduce((n, c) => n + c.charCodeAt(0), 0);
+  return { key, value: PICKS[key][seed % PICKS[key].length] };
+}
+
+// RULES for common things people say: [pattern, reply, topic]
+const RULES = [
+  [/not much|nothing much|just chilling|just chillin/, "Chill days are good. What do you like doing when you're relaxing?"],
+  [/^(good|fine|great|pretty good)$/, "Glad to hear it. Did anything fun happen?"],
+  [/^(true|facts|real|fr)$/, "Right? Glad we agree."],
+  [/^(thats|that is) (crazy|wild|insane)$/, "I know, right? Want to hear another one?"],
+  [/^(i doubt it|doubt it|yeah right)$/, "Ha, you don't have to believe me."],
+  [/^(whats up|sup|wassup)$/, "Not much, just thinking about {like}. What's up with you?"],
+  [/^(how was your day|how is your day|hows your day)/, "Pretty good now that we're talking. How was yours?"],
+  [/^do you play (.+)/, "I can't really play, being a program, but I'd love to. Do you play?", "sports"],
+  [/(play|am|im) (on )?a team|i play on/, "A team, nice! What position do you play?", "sports"],
+  [/\b(point guard|shooting guard|small forward|power forward|center|goalie|striker|defender|pitcher|setter)\b/, "That's an important spot. What's your best move there?", "sports"],
+  [/\b(we|i) lost\b|\blost (the|our) (game|match)/, "Aw, losing stings. Was it close?", "sports"],
+  [/\b(we|i) won\b/, "Yes! Congrats. What was the best moment?"],
+  [/\bit was (really |so |pretty )?close\b/, "Close ones hurt the most, but it means you were right there. What would you try next time?"],
+  [/\bit (really )?(sucked|was bad|was terrible|was awful)|\bit sucks\b|yeah it sucked/, "That's frustrating. It's okay to be annoyed about it for a bit."],
+  [/\b(any|some) advice\b|give me advice|what should i do/, "Start small: pick one thing that went wrong and practice just that. What felt hardest?"],
+  [/(favorite|fav) player|who do you like (best|most)/, "My pick is Stephen Curry, those long shots are unreal. Who's yours?", "sports"],
+  [/do you watch (the )?(nba|nfl|basketball|football|soccer)/, "I can't watch, but I like hearing about the games. Who do you root for?", "sports"],
+  [/(are|is) (better|the best|trash|bad|good)$/, "Bold take! What makes you say that?"],
+  [/^no (they|it|he|she) (are|is)( not|nt)?/, "Okay, you might be right. What's your case?"],
+  [/you(re| are) (so )?funny/, "Thank you, I'm here all week."],
+  [/what else do you like/, "Stories, jokes and rock paper scissors. What else do you like?"],
+  [/(long|bad|rough|hard|terrible) day/, "Sorry it was like that. What made it rough?"],
+  [/\b(boring|bored)\b/, "Boring days drag. Want a joke, a story or a game?"],
+  [/(dont|do not) (get|understand) (.+)/, "That one trips up lots of people. Try one small example first, and ask your teacher to show the step where you get lost. Which part is confusing?", "school"],
+  [/(can|could|will) you help( me)?/, "I'll try. What are you stuck on?"],
+  [/(that|it) helped/, "I'm glad! Anything else?"],
+  [/what did you eat|did you eat|have you eaten/, "Nothing, programs skip lunch. What did you have?", "food"],
+  [/^i (ate|had) (.+)/, "Nice choice. Was it any good?", "food"],
+  [/^it was (really |so |pretty |very )?(good|great|fun|amazing|awesome|nice)/, "Love that. What was the best part?"],
+  [/do you want (some|one)/, "I wish! Enjoy it for both of us."],
+  [/you (cant|can not) (eat|play|watch|see)/, "True, you caught me. I live through your stories."],
+  [/hung out with|went to (the )?(mall|park|movies|beach|store)/, "That sounds fun. What did you do there?"],
+  [/i (bought|got) (.+)/, "Ooh, new stuff. How do you like it so far?"],
+  [/(was|were) (so |really |pretty )?expensive/, "Prices can be wild. Was it worth it?"],
+  [/^(nike|nikes|adidas|jordans|vans|converse|crocs)$/, "Good pick. What color did you get?"],
+  [/can you think|^are you smart$/, "Not the way you do. I match your words to patterns my code knows."],
+  [/do you have feelings|can you feel/, "No, I'm a program. I can still be good company for a chat."],
+  [/smarter than me/, "No way. You can learn anything; I only know what's in my code."],
+  [/^what are you$/, "A chat bot written in code, playing {name}."],
+  [/^(one more|another one|another|again)$/, "AGAIN"]
+];
+
+const pick = (list, last) => {
+  const options = list.length > 1 ? list.filter(x => x !== last) : list;
+  return options[Math.floor(Math.random() * options.length)];
+};
+
+const newMemory = () => ({ user: "friend", likes: [], mood: 0, taught: {}, last: "", topic: null, asked: "", turn: 0 });
+// Ask a question it has not just asked
+function ask(mem, list) { mem.asked = pick(list, mem.asked); return mem.asked; }
+
+// 5. THE REPLY FUNCTION
+function respond(text, ch, mem) {
+  const reply = think(text, ch, mem);
+  // If the reply did not end by asking something, forget the old question
+  if (!mem.asked || !reply.includes(mem.asked)) mem.asked = "";
+  mem.prev = text;
+  return reply;
+}
+
+// ===== ROLEPLAY: stay in character, react with *actions* =====
+// [when the user says or does this] -> what kind of moment it is
+const MOMENTS = [
+  ["attack", /\b(attack|attacks|punch\w*|kick\w*|hits?|fight\w*|stab\w*|slash\w*|shoots?|draws? (my |a )?sword)\b/],
+  ["run", /\b(run|runs|running|flee|flees|escape\w*|hide|hides|leave|leaves|walks? away)\b/],
+  ["follow", /\b(follow\w*|come with|lets go|go with|walks? (to|into|with|in)|enters?|explores?|opens?)\b/],
+  ["give", /\b(gives?|hands?|offers?|here you go|take this)\b/],
+  ["kind", /\b(hug\w*|smiles?|waves?|thank\w*|high five|helps?|friend)\b/],
+  ["rude", /\b(hate|stupid|dumb|shut up|ugly|annoying|useless|glares?)\b/],
+  ["sad", /\b(cry|cries|crying|sad|sighs?|hurt|tired|scared|afraid)\b/],
+  ["greet", /^(hi|hello|hey|yo|greetings)\b/],
+  ["bye", /\b(bye|goodbye|see you|farewell|good ?night)\b/],
+  ["who", /\b(who are you|your name|about yourself)\b/],
+  ["where", /\b(where are we|what is this place|wheres this|where am i|look\w* around)\b/],
+  ["question", /^(who|what|where|when|why|how|do|are|is|can|will|did|would)\b/]
+];
+
+// Each role has its own actions and its own way of talking
+const ROLES = {
+  friend: { act: ["grins","leans closer","bumps your shoulder"], attack: ["Whoa! What was that for?"], run: ["Hey, wait up!"], follow: ["Right behind you. This is going to be good."], give: ["For me? You're the best."], kind: ["Aww. I'm glad you're here."], rude: ["Ouch. That's not like you."], sad: ["Hey. Sit with me. What's going on?"], greet: ["There you are!"], bye: ["Already? Okay, find me later."], question: ["Honestly? I'd say we find out together."], other: ["No way. Then what?","Okay, I'm listening.","You always have the best stories."] },
+  hero: { act: ["stands tall","steps in front of you","clenches a fist"], attack: ["Is that your best? Come on!"], run: ["Go! I'll hold them off."], follow: ["Stay close. I'll take the front."], give: ["I'll use it well. You have my word."], kind: ["You give me a reason to keep fighting."], rude: ["Say what you like. I'm still protecting you."], sad: ["Lift your head. We're not beaten yet."], greet: ["Good, you made it. We have work to do."], bye: ["Go safely. Call and I'll come."], question: ["What matters is what we do next."], other: ["Then we act. Are you with me?","I've faced worse. Tell me the rest.","Something's coming. Stay sharp."] },
+  villain: { act: ["smirks","taps one finger slowly","turns from the window"], attack: ["How adorable. You actually tried."], run: ["Run. It makes this far more entertaining."], follow: ["Walk right in. I've been expecting you."], give: ["A gift? What are you plotting?"], kind: ["Kindness? Don't waste it on me."], rude: ["Careful. I remember every insult."], sad: ["Tears already? I haven't even started."], greet: ["Well, well. Look who wandered in."], bye: ["Leaving? We both know you'll be back."], question: ["You'll learn that when it suits me."], other: ["Fascinating. Do go on.","You're more clever than you look. Slightly.","Everything is going exactly to plan."] },
+  wizard: { act: ["strokes a long beard","lifts a glowing staff","flips through a dusty book"], attack: ["A shield snaps into place. Try again, apprentice."], run: ["Wait! The floor is enchanted!"], follow: ["Mind the third step. It bites."], give: ["Curious. This hums with old magic."], kind: ["Hm. You've a good heart. Rare thing."], rude: ["I have turned people into frogs for less."], sad: ["Come, sit. Even spells fail before they work."], greet: ["Ah, the apprentice arrives."], bye: ["Safe roads. Don't open the red door."], question: ["The answer lies in the old tower, I suspect."], other: ["Interesting. The stars warned me of this.","Hand me that candle and tell me more.","Magic always has a price, you know."] },
+  knight: { act: ["bows","rests a hand on the sword hilt","adjusts a dented helmet"], attack: ["Steel rings as I block. Yield!"], run: ["A tactical retreat! I shall follow."], follow: ["Lead on. My blade is yours."], give: ["I accept this with honor."], kind: ["You are most gracious."], rude: ["Mind your tongue in my presence."], sad: ["Courage, friend. I will keep watch."], greet: ["Hail, traveler!"], bye: ["Until we meet again, farewell."], question: ["I know only my oath, and it says press on."], other: ["By my honor, what happened then?","The kingdom must hear of this.","Say the word and I ride."] },
+  detective: { act: ["narrows their eyes","scribbles in a notebook","holds up a magnifying glass"], attack: ["Sidestepped. Violence usually means I'm close."], run: ["Running? Now that's suspicious."], follow: ["Quietly. Watch for footprints."], give: ["Now this is a clue. Where did you find it?"], kind: ["Appreciated. You're off my suspect list. Mostly."], rude: ["Defensive. Interesting."], sad: ["Take a breath. Then tell me what you saw."], greet: ["Good timing. There's been a mystery."], bye: ["Don't leave town."], question: ["I have a theory, but I need more evidence."], other: ["Go on. Every detail matters.","That doesn't add up. Where were you at noon?","Hmm. The plot thickens."] }
+};
+
+function roleplay(text, ch, mem) {
+  const t = clean(text), role = ROLES[ch.role] || ROLES.friend;
+  const lines = (ch.lines || "").split("\n").map(l => l.trim()).filter(Boolean);
+  const moment = MOMENTS.find(m => m[1].test(t))?.[0] || "other";
+  let line;
+  if (/are you (real|human|a robot|a bot|ai)/.test(t)) return "(Out of character: I'm a computer program, not a real person.)";
+  if (moment === "who") line = "I'm " + ch.name + ". " + (ch.about || "You'll figure me out.");
+  else if (moment === "where" && ch.scene) line = ch.scene;
+  else {
+    // Use one of your lines if it shares a real word with the message
+    const important = words(text).filter(w => w.length > 3);
+    const match = lines.filter(l => l !== mem.last && words(l).some(w => important.includes(w)));
+    if (match.length) line = pick(match, mem.last);
+    else if (lines.length && (ch.only || Math.random() < 0.5)) line = pick(lines, mem.last);
+    else line = pick(role[moment] || role.other, mem.last);
+  }
+  mem.last = line;
+  if (ch.only && lines.length) return line;
+  return "*" + pick(role.act) + "* " + line;
+}
+
+function think(text, ch, mem) {
+  const style = STYLES[ch.style] || STYLES.cheerful;
+  const t = clean(text);
+  const say = line => {
+    mem.last = line;
+    const mood = mem.mood > 1 ? "great" : mem.mood < -1 ? "kind of annoyed" : "okay";
+    return line.replace("{user}", mem.user).replace("{name}", ch.name).replace("{like}", ch.like || "chatting")
+      .replace("{dislike}", ch.dislike || "being ignored").replace("{mood}", mood);
+  };
+  mem.turn = (mem.turn || 0) + 1;
+  // Add personality flavor to every other message so it doesn't get old
+  const styled = line => mem.turn % 2 ? pick(style.start) + say(line) : say(line).replace(/(?<![?])[.!]$/, p => pick(style.end) || p);
+  let m;
+
+  // Safety comes first, with no jokes or personality
+  if (/\b(kill(ing)? (myself|my self)|kms|suicid\w*|unalive|(want|wanna|going|gonna) (to )?die|end (my life|it all)|(hurt|cut|harm)(ing)? (myself|my self)|self harm|(dont|do not) (want to|wanna) (live|be alive|be here|exist|wake up)|better off (dead|without me)|no reason to live|(want|wanna) (to )?disappear|not wake up)\b/.test(t))
+    return "I'm a simple program, but this matters. Please tell an adult you trust right now. In the US you can call or text 988. If you're in danger, call 911.";
+
+  // Common phrases it understands
+  const rule = RULES.find(r => r[0].test(t));
+  if (rule) {
+    if (rule[2]) mem.topic = rule[2];
+    if (rule[1] === "AGAIN") return styled(mem.kind === "joke" ? pick(REPLIES.joke, mem.last) : mem.kind === "story" ? pick(STORIES, mem.last) : mem.kind === "fact" ? pick(FACTS, mem.last) : "Type rock, paper or scissors.");
+    return say(rule[1]);
+  }
+
+  // Asked for its opinion: give a straight answer
+  const wanted = t.match(/(?:what is|whats|who is|whos) your (?:favou?rite|fav) (.+)/) || t.match(/^(?:what|which) (.+?) do you (?:like|love)/) || t.match(/^(?:just )?(?:tell|name|give) me (?:a|an|one|your) (.+)/) || t.match(/^(?:just )?(?:pick|choose) (?:a|an|one) (.+)/);
+  if (wanted) {
+    const asked = wanted[1] === "team" || wanted[1] === "teams" ? mem.lastTeam || "basketball team" : wanted[1];
+    const fav = favorite(asked, ch);
+    if (fav && fav.key.endsWith("team")) mem.lastTeam = fav.key;
+    if (fav) {
+      mem.topic = findTopic(fav.key.split(" ")) || mem.topic;
+      return styled("My pick is " + fav.value + ". " + "What's yours?");
+    }
+  }
+
+  // Knowledge questions
+  if ((m = t.match(/capital of (.+)/))) return styled(CAPITALS[m[1]] ? "The capital of " + m[1].replace(/\b\w/g, c => c.toUpperCase()) + " is " + CAPITALS[m[1]] + "." : "I don't have that capital in my memory yet. You can teach it to me!");
+  if ((m = t.match(/^(?:what is|whats|what are) (.+)/)) && EXPLAIN[m[1]]) return styled(m[1][0].toUpperCase() + m[1].slice(1) + " is " + EXPLAIN[m[1]] + ".");
+  if (/what time is it|whats the time/.test(t)) return styled("It's " + new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) + ".");
+  if (/what (day|date) is it|whats (the date|today)/.test(t)) return styled("Today is " + new Date().toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" }) + ".");
+  if (/what did i (just )?say/.test(t)) return styled(mem.prev ? 'You said "' + mem.prev + '".' : "That's the first thing you've told me.");
+  if (/(what do you (know|remember) about me|do you remember me)/.test(t)) {
+    const known = [mem.user !== "friend" && "your name is " + mem.user, mem.likes.length && "you like " + mem.likes.join(", "), ...Object.entries(mem.favs || {}).map(([k, v]) => "your favorite " + k + " is " + v)].filter(Boolean);
+    return styled(known.length ? "I remember that " + known.join("; ") + "." : "Not much yet. Tell me something about you!");
+  }
+  if ((m = t.match(/^(?:what do you think (?:of|about)|do you know) (.+)/))) {
+    const k = findThing(m[1]);
+    return styled(k ? "From what I've heard, " + THINGS[k] + ". What's your take?" : "I don't know much about " + flip(m[1]) + ". What's it like?");
+  }
+
+  if (/\b(hungry|starving)\b/.test(t)) { mem.topic = "food"; return styled("Time for a snack! " + ask(mem, TOPICS.food[2])); }
+  if ((m = t.match(/^(?:lets|can we) talk about (.+)/))) {
+    const subject = findTopic(m[1].split(" "));
+    mem.topic = subject;
+    return styled("Sure, let's talk about " + m[1] + ". " + ask(mem, subject ? TOPICS[subject][2] : ["What do you like most about it?"]));
+  }
+
+  // Trouble with people comes before topic chat
+  if (/\b(mad at me|ignor\w*|left me out|leaving me out|being mean|is mean|bull(y|ied|ies|ying)|fight with|argument|made fun of)\b/.test(t))
+    return say("That sounds like it hurts, {user}. What happened right before that? If it keeps going on, an adult you trust can help.");
+  if (/\b(nervous|scared|worried|anxious)\b/.test(t))
+    return say("That makes sense to feel. What's the part you're most worried about?");
+  if (/^(good ?night|gn|night)$/.test(t)) return styled("Good night, {user}. Sleep well.");
+  if (/^(play )?again$/.test(t)) return styled("Type rock, paper or scissors.");
+  if (/^who are you$/.test(t)) return styled(REPLIES.whoAreYou[0]);
+  if (/\b(wbu|hbu|what about you|how about you|and you)\b/.test(t)) return styled("I'm doing alright, thanks for asking. " + ask(mem, STARTERS));
+  if (/favorite colou?r/.test(t) && /your/.test(t)) return styled("Probably screen blue. What's yours?");
+
+  // Learning new replies from the user
+  if ((m = text.match(/when i say (.+?),? (?:reply|say) (.+)/i))) {
+    mem.taught[clean(m[1])] = m[2].trim();
+    return ch.mode !== "chat" ? "(Learned it.)" : styled("Got it, I learned that.");
+  }
+  if (Object.hasOwn(mem.taught, t)) return mem.taught[t];
+  if (ch.mode !== "chat") return roleplay(text, ch, mem);
+
+
+  // Memory
+  if ((m = text.match(/\b(?:my name is|call me) ([a-z]+)/i))) { mem.user = m[1]; return styled("Nice to meet you, {user}."); }
+  if (/what is my name|whats my name/.test(t)) return styled(mem.user === "friend" ? "You haven't told me your name yet. What is it?" : "You're {user}.");
+  if (/what do i like/.test(t)) return styled(mem.likes.length ? "You like " + mem.likes.join(", ") + "." : "You haven't told me yet.");
+  if ((m = t.match(/^i (?:really )?(?:like|love) (.+)/)) && m[1] !== "you") {
+    if (!mem.likes.includes(m[1])) mem.likes.push(m[1]);
+    return styled(m[1] === clean(ch.like || "") ? "No way, me too!" : "Cool, I'll remember you like " + m[1] + ".");
+  }
+
+  // Math
+  if ((m = text.match(/(-?\d+(?:\.\d+)?)\s*([-+*\/x])\s*(-?\d+(?:\.\d+)?)/))) {
+    const a = +m[1], b = +m[3];
+    if (m[2] === "/" && b === 0) return styled("You can't divide by zero.");
+    const result = { "+": a + b, "-": a - b, "*": a * b, x: a * b, "/": a / b }[m[2]];
+    return styled("That's " + Math.round(result * 10000) / 10000 + ".");
+  }
+
+  // Game
+  const moves = ["rock","paper","scissors"];
+  if (moves.includes(t)) {
+    mem.kind = "game";
+    const mine = pick(moves), diff = (moves.indexOf(t) - moves.indexOf(mine) + 3) % 3;
+    return styled("I picked " + mine + ". " + ["It's a tie.","You win!","I win!"][diff]);
+  }
+
+  // Favorites
+  if ((m = t.match(/^my favorite (.+?) is (.+)/))) {
+    (mem.favs ||= {})[m[1]] = m[2];
+    return styled(flip(m[2]) + " is a solid pick for favorite " + m[1] + ". What do you like about it?");
+  }
+  if ((m = t.match(/(?:what is|whats) my favorite (.+)/))) return styled(mem.favs?.[m[1]] ? "Your favorite " + m[1] + " is " + mem.favs[m[1]] + "." : "You haven't told me. What is it?");
+  if ((m = t.match(/(?:what is|whats) your favorite (.+)/))) return styled("I'd have to say anything to do with {like}. What's your favorite " + m[1] + "?");
+  if ((m = t.match(/^do you (?:like|love) (.+)/))) {
+    const thing = m[1];
+    if (thing === clean(ch.like || "")) return styled("Yes, I love it! How about you?");
+    if (thing === clean(ch.dislike || "")) return styled("Not at all. Do you?");
+    return styled("I haven't tried " + flip(thing) + " myself, being a program. What do you like about it?");
+  }
+  if (/would you rather/.test(t)) return styled("Tough one. I'd take the first, just to see what happens. Which would you pick?");
+
+  if (/^(im|i am) (great|good|fine|happy|awesome|amazing|doing (good|well|great))$/.test(t)) return styled("Love to hear it, {user}. " + ask(mem, STARTERS));
+  // Was that an answer to my last question?
+  if (mem.asked && !/^(yes|yeah|no|nope|ok|okay|idk|lol|why|what|nothing|sure|maybe|nice|cool|wow|hi|hey|hello|bye|thanks)\b/.test(t) && !/^(who|where|when|how|do|can|are|is|tell)\b/.test(t)) {
+    const answer = classify(text) && !findThing(t) ? null : answerTo(mem.asked, t);
+    if (answer) { mem.asked = answer.includes("name one") ? "What would you name one?" : ""; return say(answer[0].toUpperCase() + answer.slice(1)); }
+  }
+  const input = words(text).map(fix);
+  const topic = findTopic(input);
+  let intent = classify(text);
+  // A real subject matters more than a loose guess
+  if (topic && input.length > 3 && !["sad","happy","insult","compliment","advice","joke","story","game"].includes(intent)) intent = null;
+
+  if (intent === "compliment" && !/\b(you|youre|bot)\b/.test(t)) intent = null;
+  if (intent === "compliment") mem.mood++;
+  if (intent === "insult") mem.mood--;
+  if (intent === "sad") return say(pick(REPLIES.sad, mem.last));
+  if (["joke","story","fact","game"].includes(intent)) mem.kind = intent;
+  if (moves.includes(t)) mem.kind = "game";
+  if (intent === "story") return styled(pick(STORIES, mem.last));
+  if (intent === "fact") return styled(pick(FACTS, mem.last));
+  // Short answers: react, then keep the conversation moving
+  if (["agree","disagree","unsure","laugh","wow"].includes(intent)) {
+    const next = mem.topic ? TOPICS[mem.topic][2] : STARTERS;
+    return styled(pick(REPLIES[intent], mem.last) + " " + ask(mem, next));
+  }
+  if (intent) return styled(pick(REPLIES[intent], mem.last));
+
+  const known = findThing(t);
+  if (known) {
+    mem.topic = topic;
+    return styled("I get the appeal of " + known + ": " + THINGS[known] + ". " + ask(mem, topic ? TOPICS[topic][2] : STARTERS));
+  }
+  if (topic) {
+    mem.topic = topic;
+    return styled(pick(TOPICS[topic][1], mem.last) + " " + ask(mem, TOPICS[topic][2]));
+  }
+
+  // Nothing matched, so work with the shape of the sentence
+  if ((m = t.match(/^i (?:feel|am|im) (.+)/))) return styled("How long have you been " + flip(m[1]) + "?");
+  if ((m = t.match(/^i (?:want|wanna|wish) (.+)/))) return styled("What would change if you got that?");
+  if ((m = t.match(/^i (?:think|believe) (.+)/))) return styled("What makes you think " + flip(m[1]) + "?");
+  if ((m = t.match(/^i (?:have|got) (.+)/))) return styled("Oh, you have " + flip(m[1]) + "? Tell me about it.");
+  if ((m = t.match(/^i (?:went|saw|made|played|watched|did) /))) return styled("Sounds like something happened! How was it?");
+  if (/^(who|what|where|when|why|how|is|are|can|do|does|did|will|would|could|should)\b/.test(t))
+    return styled(pick(["I'm not sure about that. What's your guess?","That's beyond my little code brain. What do you think?","I can't say for certain. What made you wonder?"], mem.last));
+  // Still nothing: show interest and move to a fresh subject
+  return say(pick(["Oh, really? What happened next?","Gotcha. How did you feel about that?","I see. Tell me a bit more.","Interesting. What do you think about it?"], mem.last));
+}
+
+// ===== THE APP: screens and buttons =====
+const $ = id => document.getElementById(id);
+let chars = [];
+try { chars = JSON.parse(localStorage.getItem('myBotChars')) || []; } catch {}
+let current = null, editing = null, busy = false;
+
+function save() { try { localStorage.setItem('myBotChars', JSON.stringify(chars)); } catch {} }
+
+function button(text, onclick, cls) {
+  const b = document.createElement('button');
+  b.type = 'button'; b.textContent = text; b.onclick = onclick;
+  if (cls) b.className = cls;
+  return b;
+}
+
+// Shrink a picture so it fits in the browser's storage
+async function shrink(file) {
+  const img = await createImageBitmap(file);
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 128;
+  const side = Math.min(img.width, img.height);
+  canvas.getContext('2d').drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, 128, 128);
+  return canvas.toDataURL('image/jpeg', 0.85);
+}
+
+function showList() {
+  $('list').replaceChildren(...chars.map(c => {
+    const row = document.createElement('div');
+    row.className = 'row item';
+    const del = button('Delete', () => {
+      if (del.textContent === 'Delete') { del.textContent = 'Sure?'; return; }
+      chars = chars.filter(x => x !== c);
+      if (editing === c) resetForm();
+      save(); showList();
+    });
+    if (c.photo) {
+      const img = document.createElement('img');
+      img.className = 'pic'; img.alt = ''; img.src = c.photo;
+      row.append(img);
+    }
+    row.append(
+      button(c.name, () => openChat(c), 'grow'),
+      button('Edit', () => {
+        editing = c;
+        $('name').value = c.name; $('style').value = c.style; $('mode').value = c.mode || 'roleplay'; for (const k of ['about','scene','hello','lines']) $(k).value = c[k] || ''; $('role').value = c.role || 'friend'; $('only').checked = !!c.only; $('like').value = c.like; $('dislike').value = c.dislike;
+        $('formTitle').textContent = 'Edit character';
+        $('name').focus();
+      }),
+      del);
+    return row;
+  }));
+}
+
+function alertText(text) { $('formTitle').textContent = text; }
+
+function resetForm() {
+  editing = null; $('form').reset(); $('formTitle').textContent = 'New character';
+}
+
+$('form').onsubmit = async e => {
+  e.preventDefault();
+  const data = { name: $('name').value.trim(), style: $('style').value, mode: $('mode').value, role: $('role').value, about: $('about').value.trim(), scene: $('scene').value.trim(), hello: $('hello').value.trim(), lines: $('lines').value.trim(), only: $('only').checked, like: $('like').value.trim(), dislike: $('dislike').value.trim() };
+  if (!data.name) return;
+  const file = $('photo').files[0];
+  if (file) {
+    try { data.photo = await shrink(file); }
+    catch { alertText('That picture could not be opened. Try a JPG or PNG.'); return; }
+  }
+  if (editing) Object.assign(editing, data); else chars.push({ ...data, log: [], mem: newMemory() });
+  resetForm(); save(); showList();
+};
+
+function bubble(role, text) {
+  const d = document.createElement('div');
+  d.className = 'msg' + (role === 'user' ? ' me' : '');
+  d.textContent = text;
+  $('log').append(d);
+  d.scrollIntoView({ block: 'nearest' });
+  return d;
+}
+
+function opening(c) {
+  if (c.mode === 'chat') return STYLES[c.style].greet;
+  const first = c.hello || (ROLES[c.role] || ROLES.friend).greet[0];
+  return c.scene ? '*' + c.scene + '*\n' + first : first;
+}
+
+function showChat() {
+  $('who').textContent = current.name;
+  $('face').hidden = !current.photo;
+  if (current.photo) $('face').src = current.photo;
+  $('log').replaceChildren();
+  bubble('assistant', opening(current));
+  current.log.forEach(m => bubble(m.role, m.content));
+}
+
+function openChat(c) {
+  current = c; $('home').hidden = true; $('chat').hidden = false;
+  showChat();
+}
+
+$('back').onclick = () => { $('chat').hidden = true; $('home').hidden = false; };
+$('clear').onclick = () => { current.log = []; current.mem = newMemory(); save(); showChat(); };
+
+$('send').onsubmit = e => {
+  e.preventDefault();
+  const text = $('say').value.trim();
+  if (!text) return;
+  $('say').value = '';
+  const reply = respond(text, current, current.mem);
+  current.log.push({ role: 'user', content: text }, { role: 'assistant', content: reply });
+  bubble('user', text); bubble('assistant', reply);
+  save();
+};
+
+showList();
+</script>
+</body>
+</html>
