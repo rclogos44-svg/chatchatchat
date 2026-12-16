@@ -26,6 +26,23 @@ button{cursor:pointer}
 label{display:block;margin-bottom:8px}
 small{color:var(--muted)}
 [hidden]{display:none!important}
+#chat{position:fixed;inset:0;z-index:5;display:flex;flex-direction:column;background:#000;color:#fff;max-width:none}
+#bg{position:absolute;inset:0;background:#000 center top/cover no-repeat}
+#bg.has::after{content:"";position:absolute;inset:0;background:linear-gradient(#0003,#0006 45%,#000d)}
+#chat>*:not(#bg){position:relative;width:100%;max-width:600px;margin:0 auto}
+#chat .top{padding:10px 12px;background:linear-gradient(#000c,#0000)}
+#chat button,#chat input{background:#000a;color:#fff;border-color:#fff3}
+#chat .primary{background:var(--accent)}
+#log{flex:1;min-height:0;overflow-y:auto;margin:0 auto;padding:8px 12px}
+#log>:first-child{margin-top:auto}
+#chat .msg{background:#17171cd9;color:#fff;flex-shrink:0}
+#chat .msg.me{background:#5b4bdbe6}
+.msg em{color:#cfcbe8}
+#send{padding:8px 12px calc(8px + env(safe-area-inset-bottom))}
+#chat small{color:#bbb;text-align:center;padding-bottom:6px;font-size:12px}
+#list .item{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:8px}
+#list .grow{border:0;font-weight:600}
+#list .pic{width:56px;height:56px}
 </style>
 </head>
 <body>
@@ -58,7 +75,8 @@ small{color:var(--muted)}
   </form>
 </section>
 <section id="chat" hidden>
-  <div class="row">
+  <div id="bg"></div>
+  <div class="row top">
     <button id="back">Back</button>
     <img class="pic" id="face" alt="" hidden>
     <strong class="grow" id="who"></strong>
@@ -69,7 +87,7 @@ small{color:var(--muted)}
     <input id="say" class="grow" placeholder="Message" autocomplete="off" maxlength="2000">
     <button class="primary" id="go">Send</button>
   </form>
-  <small>Type "help" to see what it can do. Version 8. In roleplay, put actions in *stars*.</small>
+  <small> Version 9. In roleplay, put actions in *stars*.</small>
 </section>
 </main>
 <script>
@@ -565,7 +583,8 @@ let chars = [];
 try { chars = JSON.parse(localStorage.getItem('myBotChars')) || []; } catch {}
 let current = null, editing = null, busy = false;
 
-function save() { try { localStorage.setItem('myBotChars', JSON.stringify(chars)); } catch {} }
+function save() { try { localStorage.setItem('myBotChars', JSON.stringify(chars)); }
+  catch { $('formTitle').textContent = 'Storage is full. Delete a character or use fewer photos.'; } }
 
 function button(text, onclick, cls) {
   const b = document.createElement('button');
@@ -577,11 +596,12 @@ function button(text, onclick, cls) {
 // Shrink a picture so it fits in the browser's storage
 async function shrink(file) {
   const img = await createImageBitmap(file);
+  const scale = Math.min(1, 900 / Math.max(img.width, img.height));
   const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = 128;
-  const side = Math.min(img.width, img.height);
-  canvas.getContext('2d').drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, 128, 128);
-  return canvas.toDataURL('image/jpeg', 0.85);
+  canvas.width = Math.round(img.width * scale);
+  canvas.height = Math.round(img.height * scale);
+  canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+  return canvas.toDataURL('image/jpeg', 0.8);
 }
 
 function showList() {
@@ -634,9 +654,12 @@ $('form').onsubmit = async e => {
 function bubble(role, text) {
   const d = document.createElement('div');
   d.className = 'msg' + (role === 'user' ? ' me' : '');
-  d.textContent = text;
+  text.split(/(\*[^*\n]+\*)/).forEach(part => {
+    if (/^\*[^*]+\*$/.test(part)) { const em = document.createElement('em'); em.textContent = part.slice(1, -1); d.append(em); }
+    else d.append(part);
+  });
   $('log').append(d);
-  d.scrollIntoView({ block: 'nearest' });
+  $('log').scrollTop = $('log').scrollHeight;
   return d;
 }
 
@@ -648,6 +671,8 @@ function opening(c) {
 
 function showChat() {
   $('who').textContent = current.name;
+  $('bg').style.backgroundImage = current.photo ? 'url("' + current.photo + '")' : '';
+  $('bg').classList.toggle('has', !!current.photo);
   $('face').hidden = !current.photo;
   if (current.photo) $('face').src = current.photo;
   $('log').replaceChildren();
@@ -656,11 +681,12 @@ function showChat() {
 }
 
 function openChat(c) {
-  current = c; $('home').hidden = true; $('chat').hidden = false;
+  setTimeout(() => $('log').scrollTop = $('log').scrollHeight);
+  current = c; $('home').hidden = true; $('chat').hidden = false; document.body.style.overflow = 'hidden';
   showChat();
 }
 
-$('back').onclick = () => { $('chat').hidden = true; $('home').hidden = false; };
+$('back').onclick = () => { $('chat').hidden = true; document.body.style.overflow = ''; $('home').hidden = false; };
 $('clear').onclick = () => { current.log = []; current.mem = newMemory(); save(); showChat(); };
 
 $('send').onsubmit = e => {
