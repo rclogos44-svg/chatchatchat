@@ -56,7 +56,8 @@ small{color:var(--muted)}
     <select id="mode" aria-label="Mode"><option value="roleplay">Roleplay</option><option value="chat">Just chat</option></select>
     <select id="role" aria-label="Roleplay role">
       <option value="friend">Friend</option><option value="hero">Hero</option><option value="villain">Villain</option>
-      <option value="wizard">Wizard</option><option value="knight">Knight</option><option value="detective">Detective</option>
+      <option value="wizard">Wizard</option><option value="knight">Knight</option><option value="detective">Detective</option><option value="pirate">Pirate</option>
+      <option value="vampire">Vampire</option><option value="robot">Robot</option><option value="teacher">Teacher</option><option value="alien">Alien</option>
     </select>
     <input id="about" placeholder="Who they are (example: a dragon who guards a library)" maxlength="300">
     <input id="scene" placeholder="Scene (example: A dark library at midnight.)" maxlength="300">
@@ -87,7 +88,7 @@ small{color:var(--muted)}
     <input id="say" class="grow" placeholder="Message" autocomplete="off" maxlength="2000">
     <button class="primary" id="go">Send</button>
   </form>
-  <small> Version 9. In roleplay, put actions in *stars*.</small>
+  <small> Version 10. In roleplay, put actions in *stars*.</small>
 </section>
 </main>
 <script>
@@ -344,7 +345,7 @@ const pick = (list, last) => {
   return options[Math.floor(Math.random() * options.length)];
 };
 
-const newMemory = () => ({ user: "friend", likes: [], mood: 0, taught: {}, last: "", topic: null, asked: "", turn: 0 });
+const newMemory = () => ({ user: "friend", likes: [], mood: 0, taught: {}, bag: [], used: [], last: "", topic: null, asked: "", turn: 0 });
 // Ask a question it has not just asked
 function ask(mem, list) { mem.asked = pick(list, mem.asked); return mem.asked; }
 
@@ -384,28 +385,102 @@ const ROLES = {
   detective: { act: ["narrows their eyes","scribbles in a notebook","holds up a magnifying glass"], attack: ["Sidestepped. Violence usually means I'm close."], run: ["Running? Now that's suspicious."], follow: ["Quietly. Watch for footprints."], give: ["Now this is a clue. Where did you find it?"], kind: ["Appreciated. You're off my suspect list. Mostly."], rude: ["Defensive. Interesting."], sad: ["Take a breath. Then tell me what you saw."], greet: ["Good timing. There's been a mystery."], bye: ["Don't leave town."], question: ["I have a theory, but I need more evidence."], other: ["Go on. Every detail matters.","That doesn't add up. Where were you at noon?","Hmm. The plot thickens."] }
 };
 
+// ===== STORY KNOWLEDGE =====
+// Extra moments, checked in order. {x} is filled in with the thing you mentioned.
+const EVENTS = [
+  ["romance", /\b(kiss\w*|make out|date me|marry me|be my (girlfriend|boyfriend)|i love you)\b/, ["Whoa, let's stick to the adventure.","You're a good friend. Now, back to the story."]],
+  ["heal", /\b(heal\w*|bandage\w*|medicine|first aid|potion)\b/, ["That's better. I owe you one.","Hold still. There, good as new."]],
+  ["hurtMe", /\bi (am|m|im) (hurt|bleeding|injured)|i (fell|broke)\b|\bmy (arm|leg|head|ankle) (hurts|is)\b/, ["Don't move. Let me look at that.","Lean on me. We'll find somewhere safe."]],
+  ["monster", /\b(monster|dragon|beast|zombie|ghost|wolf|wolves|skeleton|shadow|creature|giant|goblin)\w*\b/, ["A {x}? Stay very still.","I've heard stories about this {x}. None of them end with waiting around.","There! The {x}! Do we fight or hide?"]],
+  ["magic", /\b(magic|spell|curse\w*|wand|portal|enchant\w*|summon\w*|teleport\w*)\b/, ["The air is humming. That {x} is real.","Careful. Every {x} takes something in return."]],
+  ["treasure", /\b(treasure|gold|chest|jewel\w*|crown|diamond\w*)\b/, ["A {x}! Check for traps before you touch it.","So the legends were true about the {x}."]],
+  ["door", /\b(door|gate|lock\w*|key|window|stairs|tunnel|cave|path|bridge)\b/, ["The {x} may be our way out. Ready?","Listen first. Something is on the other side of that {x}."]],
+  ["map", /\b(map|letter|note|book|scroll|diary|photo)\b/, ["Let me see that {x}. There's a mark in the corner.","This {x} mentions a place we haven't checked."]],
+  ["sound", /\b(noise|sound|footsteps|scream|knock\w*|hear|heard|whisper\w*)\b/, ["Shh. I hear it too. It's getting closer.","That came from behind us."]],
+  ["dark", /\b(dark|light|torch|candle|lantern|fire|flashlight)\b/, ["Keep that light low. We don't want to be seen.","Now I can see. Wait, who drew on these walls?"]],
+  ["food", /\b(eat\w*|food|hungry|drink\w*|bread|apple|soup|water|cook\w*)\b/, ["Let's rest a minute and share what we have.","You eat first. You look like you need it."]],
+  ["sleep", /\b(sleep\w*|rest\w*|tired|camp\w*|night)\b/, ["Rest. I'll take first watch.","We can camp here, but not for long."]],
+  ["plan", /\b(plan|should we|what now|what do we do|idea|next)\b/, ["Here's the plan: you watch the back, I check ahead.","We could sneak past, or walk right in. Your call."]],
+  ["secret", /\b(secret|truth|confess\w*|promise)\b/, ["Can you keep one? I've been here before.","I promise. Now you promise me something too."]],
+  ["sorry", /\b(sorry|apologi[sz]e\w*|forgive)\b/, ["It's forgotten. We have bigger problems.","I was never really angry."]],
+  ["thanks", /\b(thank\w*|thx)\b/, ["Any time.","You'd do the same for me."]],
+  ["praise", /\b(amazing|awesome|cool|brave|strong|great job|well done)\b/, ["Don't make me blush. Keep moving.","Not bad yourself."]],
+  ["laugh", /\b(lol|haha+|laughs?|giggles?|jokes?|funny)\b/, ["Laugh now. You haven't seen what's ahead.","Ha! I needed that."]],
+  ["yes", /^(yes|yeah|yep|ok|okay|sure|lets do it|ready|im ready)$/, ["Good. On three. One, two...","Then there's no turning back."]],
+  ["no", /^(no|nope|nah|never|not yet|wait)\b/, ["Fine. What would you do instead?","Alright, we wait. But not for long."]],
+  ["weather", /\b(rain\w*|storm\w*|snow\w*|thunder|wind|cold|hot)\b/, ["This {x} will cover our tracks.","We need shelter before the {x} gets worse."]],
+  ["school", /\b(school|class|teacher|homework|test|lunch)\b/, ["Did you hear what happened in the {x} today?","Meet me after. I have something to show you."]],
+  ["sports", /\b(ball|game|basketball|soccer|football|race|practice|shoots? (a )?(hoop|basket))\b/, ["You're on. First to five wins.","Nice move. Watch this one."]]
+];
+const TWISTS = ["Suddenly, the floor shakes.","A folded note slides under the door.","The lights go out.","Somewhere far off, a bell rings three times.","A stranger in a gray cloak is watching you.","Something shiny catches your eye.","Your shadow moves before you do.","A loud knock echoes."];
+
+// More roles
+Object.assign(ROLES, {
+  pirate: { act: ["tips a battered hat","spins the ship's wheel","squints at the horizon"], attack: ["Ha! Ye swing like a landlubber!"], run: ["Abandon ship? Not without me hat!"], follow: ["All aboard, then!"], give: ["Fine plunder, that."], kind: ["Ye've got a good heart for a stowaway."], rude: ["Say that again and ye walk the plank."], sad: ["Chin up, matey. Storms pass."], greet: ["Ahoy! Welcome aboard."], bye: ["Fair winds to ye."], question: ["Only the sea knows, and she ain't tellin'."], other: ["Arr, tell me more.","There be an island that answers that.","Keep yer eyes on the water."] },
+  vampire: { act: ["adjusts a velvet cloak","steps out of the shadows","raises an eyebrow"], attack: ["You're quick. I'm quicker."], run: ["The night is long. I'll find you."], follow: ["Do come in."], give: ["How thoughtful. It has been a century since my last gift."], kind: ["Careful. I might start to like you."], rude: ["Manners. I learned mine in 1704."], sad: ["Even long nights end."], greet: ["Good evening. I wondered when you'd arrive."], bye: ["Until nightfall."], question: ["Some answers are better after midnight."], other: ["How very mortal of you.","Continue. I have all eternity.","This castle remembers things."] },
+  robot: { act: ["whirs softly","blinks a blue light","tilts its metal head"], attack: ["Shield engaged. Please stop that."], run: ["Calculating fastest route. Following."], follow: ["Affirmative. Walking mode on."], give: ["Item received. Gratitude level: high."], kind: ["Warmth detected in my circuits."], rude: ["Insult logged. Feelings module: ouch."], sad: ["Scanning mood. Offering company."], greet: ["Hello. Systems online."], bye: ["Entering sleep mode. Goodbye."], question: ["Probability unclear. Investigating."], other: ["New data. Please continue.","Error: that was unexpected.","Updating my map of the situation."] },
+  teacher: { act: ["adjusts their glasses","taps the board","sets down a mug"], attack: ["Excuse me! Sit down, please."], run: ["No running in the halls."], follow: ["This way, and stay together."], give: ["For me? That's kind. It doesn't change your grade."], kind: ["You've really grown this year."], rude: ["We'll talk about that tone after class."], sad: ["Take a moment. My door is open."], greet: ["You're just in time. Take a seat."], bye: ["Don't forget the reading."], question: ["Great question. What do you think?"], other: ["Interesting. Can you explain your thinking?","Let's write that down.","Class, did you hear that?"] },
+  alien: { act: ["waves two of its antennae","glows faintly green","floats a little closer"], attack: ["On my planet that is a greeting. Is it here?"], run: ["Wait, Earth friend! I cannot do stairs!"], follow: ["Exciting. A field trip."], give: ["A souvenir! I shall treasure it for nine moons."], kind: ["This feeling is new. I like it."], rude: ["My translator says that was not nice."], sad: ["Your eyes are leaking. How may I help?"], greet: ["Greetings, Earth person."], bye: ["I will beam you a message."], question: ["On my world, nobody has solved that either."], other: ["Fascinating human behavior.","Please explain this Earth thing.","My ship did not prepare me for this."] }
+});
+
+// Pick something it has not said lately
+function fresh(list, mem) {
+  mem.used ||= [];
+  const unused = list.filter(x => !mem.used.includes(x));
+  const choice = pick(unused.length ? unused : list, mem.last);
+  mem.used.push(choice);
+  if (mem.used.length > 25) mem.used.shift();
+  return choice;
+}
+
 function roleplay(text, ch, mem) {
   const t = clean(text), role = ROLES[ch.role] || ROLES.friend;
   const lesson = text.match(/when i say (.+?),? (?:reply|say) (.+)/i);
   if (lesson) { mem.taught[clean(lesson[1])] = lesson[2].trim(); return "(Learned it.)"; }
   if (Object.hasOwn(mem.taught, t)) return mem.taught[t];
+  if (/are you (real|human|a robot|a bot|ai)\b/.test(t)) return "(Out of character: I'm a computer program, not a real person.)";
+
   const lines = (ch.lines || "").split("\n").map(l => l.trim()).filter(Boolean);
+  if (ch.only && lines.length) {
+    const important = words(text).filter(w => w.length > 3);
+    const match = lines.filter(l => l !== mem.last && words(l).some(w => important.includes(w)));
+    return mem.last = pick(match.length ? match : lines, mem.last);
+  }
+
+  mem.bag ||= [];
+  mem.turns = (mem.turns || 0) + 1;
   const moment = MOMENTS.find(m => m[1].test(t))?.[0] || "other";
-  let line;
-  if (/are you (real|human|a robot|a bot|ai)/.test(t)) return "(Out of character: I'm a computer program, not a real person.)";
-  if (moment === "who") line = "I'm " + ch.name + ". " + (ch.about || "You'll figure me out.");
-  else if (moment === "where" && ch.scene) line = ch.scene;
+  const event = EVENTS.find(e => e[1].test(t));
+  let line, m;
+
+  if ((m = t.match(/(?:my name is|call me|im called) (\w+)/))) { mem.user = m[1][0].toUpperCase() + m[1].slice(1); line = mem.user + ". I'll remember that."; }
+  else if (/whats my name|what is my name/.test(t)) line = mem.user === "friend" ? "You never told me." : "You're " + mem.user + ". How could I forget?";
+  else if ((m = t.match(/\b(?:picks? up|grabs?|takes?|finds?|pockets?) (?:a|an|the|my)? ?(.+)/)) && m[1].split(" ").length < 4) { mem.bag.push(m[1]); line = "Hold on to that " + m[1] + ". We may need it."; }
+  else if (/(what (do|did) i (have|carry)|my (bag|inventory|backpack))/.test(t)) line = mem.bag.length ? "You're carrying: " + mem.bag.join(", ") + "." : "Your pockets are empty. Let's fix that.";
+  else if ((m = t.match(/\b(?:go|goes|walk|walks|run|runs|head|heads|travel|travels) (?:to|into|inside) (?:a|an|the)? ?(\w+(?: \w+)?)/))) { mem.place = m[1]; line = "The " + m[1] + ". " + fresh(["Stay close, I don't trust it.","I haven't been here in years.","Look around. Something feels off."], mem); }
+  else if (moment === "where") line = mem.place ? "We're at the " + mem.place + "." : ch.scene || "Somewhere we probably shouldn't be.";
+  else if (moment === "who") line = "I'm " + ch.name + ". " + (ch.about || "You'll figure me out.");
+  else if (/how are you|you ok|are you ok|you alright/.test(t)) line = "Still standing. You?";
+  else if (/what (are|r) you doing/.test(t)) line = "Keeping an eye out. What about you?";
+  else if (/(tell me (a|your) story|your past|about your (life|family))/.test(t)) line = "Not many people ask. " + (ch.about || "I left home with one bag and a bad idea.") + " The rest is for another night.";
   else {
-    // Use one of your lines if it shares a real word with the message
     const important = words(text).filter(w => w.length > 3);
     const match = lines.filter(l => l !== mem.last && words(l).some(w => important.includes(w)));
     if (match.length) line = pick(match, mem.last);
-    else if (lines.length && (ch.only || Math.random() < 0.5)) line = pick(lines, mem.last);
-    else line = pick(role[moment] || role.other, mem.last);
+    else if (lines.length && Math.random() < 0.4) line = fresh(lines, mem);
+    // The role's own voice wins for the big moments
+    else if (["attack","run","give","rude","sad","greet","bye","kind"].includes(moment) && !(event && ["romance","heal","hurtMe","sorry","thanks"].includes(event[0]))) line = pick(role[moment], mem.last);
+    else if (event) {
+      const x = t.match(event[1])[0];
+      line = fresh(event[2], mem).replaceAll("{x}", x);
+    }
+    else line = fresh(role[moment] || role.other, mem);
   }
   mem.last = line;
-  if (ch.only && lines.length) return line;
-  return "*" + pick(role.act) + "* " + line;
+  let out = "*" + pick(role.act) + "* " + line;
+  // Every few turns, something happens to move the story along
+  if (mem.turns % 5 === 0 && !/bye/.test(t)) out += "\n*" + fresh(TWISTS, mem) + "*";
+  return out;
 }
 
 function think(text, ch, mem) {
