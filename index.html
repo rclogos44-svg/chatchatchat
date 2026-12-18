@@ -85,7 +85,7 @@ label.box{display:block;margin:12px 0 4px;padding:10px 12px;border:1px solid var
     <input id="say" class="grow" placeholder="Message" autocomplete="off" maxlength="2000">
     <button class="primary" id="go">Send</button>
   </form>
-  <small> Version 14. Put actions in *stars*.</small>
+  <small> Version 15. Put actions in *stars*.</small>
 </section>
 </main>
 <script>
@@ -493,6 +493,13 @@ function respond(text, ch, mem) {
 const $ = id => document.getElementById(id);
 let chars = [];
 try { chars = JSON.parse(localStorage.getItem('myBotChars')) || []; } catch {}
+// Repair characters saved by older versions so they always open
+chars = (Array.isArray(chars) ? chars : []).filter(c => c && typeof c.name === 'string').map(c => {
+  const mem = Object.assign(newMemory(), c.mem && typeof c.mem === 'object' ? c.mem : {});
+  for (const k of ['bag', 'used']) if (!Array.isArray(mem[k])) mem[k] = [];
+  if (!mem.taught || typeof mem.taught !== 'object') mem.taught = {};
+  return { ...c, role: c.role || 'friend', log: Array.isArray(c.log) ? c.log : [], mem };
+});
 let current = null, editing = null, busy = false;
 
 function save() { try { localStorage.setItem('myBotChars', JSON.stringify(chars)); }
