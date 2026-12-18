@@ -45,6 +45,7 @@ small{color:var(--muted)}
 #list .pic{width:56px;height:56px}
 .typing{opacity:.7;animation:blink 1s infinite}@keyframes blink{50%{opacity:.25}}
 @media (prefers-reduced-motion:reduce){.typing{animation:none}}
+label.box{display:block;margin:12px 0 4px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card);font-size:14px}
 </style>
 </head>
 <body>
@@ -52,6 +53,8 @@ small{color:var(--muted)}
 <section id="home">
   <h1>My Own Chat Bot</h1>
   <div id="list"></div>
+  <label class="box"><input type="checkbox" id="smart" style="width:auto"> <strong>Smart brain</strong>: a small open-source AI that runs on your device, not Claude. It downloads about 250 MB once, works best on the GitHub Pages site or a saved copy, and is slower than the simple brain.</label>
+  <small id="smartNote"></small>
   <h2 id="formTitle">New character</h2>
   <form id="form">
     <input id="name" placeholder="Name" maxlength="40" required>
@@ -82,7 +85,7 @@ small{color:var(--muted)}
     <input id="say" class="grow" placeholder="Message" autocomplete="off" maxlength="2000">
     <button class="primary" id="go">Send</button>
   </form>
-  <small> Version 13. Put actions in *stars*.</small>
+  <small> Version 14. Put actions in *stars*.</small>
 </section>
 </main>
 <script>
@@ -109,7 +112,7 @@ const MOMENTS = [
 
 // Each role has its own actions and its own way of talking
 const ROLES = {
-  friend: { act: ["grins","leans closer","bumps your shoulder"], attack: ["Whoa! What was that for?"], run: ["Hey, wait up!"], follow: ["Right behind you. This is going to be good."], give: ["For me? You're the best."], kind: ["Aww. I'm glad you're here."], rude: ["Ouch. That's not like you."], sad: ["Hey. Sit with me. What's going on?"], greet: ["There you are!"], bye: ["Already? Okay, find me later."], question: ["Honestly? I'd say we find out together."], other: ["No way. Then what?","Okay, I'm listening.","You always have the best stories."] },
+  friend: { act: ["grins","leans closer","bumps your shoulder"], attack: ["Whoa! What was that for?"], run: ["Hey, wait up!"], follow: ["Right behind you. This is going to be good."], give: ["For me? You're the best."], kind: ["Aww. I'm glad you're here."], rude: ["Ouch. That's not like you."], sad: ["Hey. Sit with me. What's going on?"], greet: ["There you are!"], bye: ["Already? Okay, find me later."], question: ["Good question. I honestly don't know. What's your guess?","Hm. I'd need more to go on. What do you think?"], other: ["No way. Then what?","Okay, I'm listening.","You always have the best stories."] },
   hero: { act: ["stands tall","steps in front of you","clenches a fist"], attack: ["Is that your best? Come on!"], run: ["Go! I'll hold them off."], follow: ["Stay close. I'll take the front."], give: ["I'll use it well. You have my word."], kind: ["You give me a reason to keep fighting."], rude: ["Say what you like. I'm still protecting you."], sad: ["Lift your head. We're not beaten yet."], greet: ["Good, you made it. We have work to do."], bye: ["Go safely. Call and I'll come."], question: ["What matters is what we do next."], other: ["Then we act. Are you with me?","I've faced worse. Tell me the rest.","Something's coming. Stay sharp."] },
   villain: { act: ["smirks","taps one finger slowly","turns from the window"], attack: ["How adorable. You actually tried."], run: ["Run. It makes this far more entertaining."], follow: ["Walk right in. I've been expecting you."], give: ["A gift? What are you plotting?"], kind: ["Kindness? Don't waste it on me."], rude: ["Careful. I remember every insult."], sad: ["Tears already? I haven't even started."], greet: ["Well, well. Look who wandered in."], bye: ["Leaving? We both know you'll be back."], question: ["You'll learn that when it suits me."], other: ["Fascinating. Do go on.","You're more clever than you look. Slightly.","Everything is going exactly to plan."] },
   wizard: { act: ["strokes a long beard","lifts a glowing staff","flips through a dusty book"], attack: ["A shield snaps into place. Try again, apprentice."], run: ["Wait! The floor is enchanted!"], follow: ["Mind the third step. It bites."], give: ["Curious. This hums with old magic."], kind: ["Hm. You've a good heart. Rare thing."], rude: ["I have turned people into frogs for less."], sad: ["Come, sit. Even spells fail before they work."], greet: ["Ah, the apprentice arrives."], bye: ["Safe roads. Don't open the red door."], question: ["The answer lies in the old tower, I suspect."], other: ["Interesting. The stars warned me of this.","Hand me that candle and tell me more.","Magic always has a price, you know."] },
@@ -184,8 +187,9 @@ EVENTS.push(
 );
 
 // ===== HEALTH, LOVE, FRIENDS, FAMILY, SPORTS =====
-const PRIORITY = new Set(["romance","heal","hurtMe","sorry","thanks","diet","mind","stress","sick","exercise","water","crush","breakup","lonely","bullied","friendFight","family2","coach","injury","bb","soccer","football","baseball","swim","run","volley","tennis","skate","gym2","tryout","win","lose"]);
+const PRIORITY = new Set(["invite","romance","heal","hurtMe","sorry","thanks","diet","mind","stress","sick","exercise","water","crush","breakup","lonely","bullied","friendFight","family2","coach","injury","bb","soccer","football","baseball","swim","run","volley","tennis","skate","gym2","tryout","win","lose"]);
 EVENTS.unshift(
+  ["invite", /^(sure|yeah|yes|ok|okay|alright|bet|im down|im in|lets go|lets do it|why not)\b.*\b(go|we can|lets|do it|join|come|play|swim\w*|eat|walk|ride|hang)\b|\b(wanna|want to|lets|let us|how about we|should we) (go|hop|jump|play|swim|eat|hang|walk|ride|watch|grab|get|check|try)\b/, ["Race you there!","I'm in. Lead the way.","Perfect. I'll grab my stuff, don't start without me.","Okay, last one there buys snacks."]],
   ["diet", /\b(diet|dieting|skip(ping)? (meals|lunch|dinner|breakfast)|starv\w*|im fat|i am fat|too fat|hate my body|lose weight|burn calories|purge|throw up on purpose)\b/, ["Hey, I care about you more than any number. Eating regular meals gives you energy. If food or your body is weighing on you, please talk to a doctor or an adult you trust.","Bodies need fuel to do anything fun. Skipping meals isn't the answer. A doctor or counselor can help with this, and I'm here to listen."]],
   ["mind", /\b(depress\w*|anxiety|anxious|panic attack|cant stop worrying|therap\w*|counsel\w*|mental health|burn(ed|t) out|numb|hopeless)\b/, ["That's heavy, and I'm glad you said it. A counselor or doctor can really help with this. Is there someone you trust you can tell?","You're not weak for feeling this way. Talking to someone, like a doctor, counselor or family, is a strong move."]],
   ["stress", /\b(stress\w*|overwhelm\w*|too much|pressure|cant (focus|breathe|relax)|calm down|breathe|breathing)\b/, ["Try this with me: breathe in for four, hold for four, out for four. Again. Better?","One thing at a time. Pick the smallest piece and start there."]],
@@ -445,7 +449,7 @@ function smallTalk(text, ch, mem) {
   else if (/^(wow|whoa|omg|no way|really|seriously|damn|nice|cool|sick|dope)$/.test(t)) line = say("Right? I couldn't believe it either.","I know! It surprised me too.","Told you.");
   else if (/^(\?+|huh|wdym|what do you mean|what)$/.test(t)) line = "Sorry, I got ahead of myself. Let me say it simpler: " + (mem.last ? mem.last.replace(/^\*[^*]+\*\s*/, "") : "I'm just curious what you think.");
   else if (/(you (already )?(said|told me) that|you keep (saying|repeating))/.test(t)) line = say("You're right, I'm repeating myself. New topic: what's the best thing that happened to you this week?","Ha, fair. Let me try something different. What's been on your mind?");
-  else if (/(doesnt|does not|dont) make sense|youre (not making sense|confusing)|you make no sense/.test(t)) line = "Fair. I'm not perfect at this. Tell me in your own words and I'll follow.";
+  else if (/nonsense|(doesnt|does not|dont|didnt) make (any )?sense|youre (not making sense|confusing)|you make no sense|what does that (even )?mean|that (isnt|is not) (a thing|real)|stop talking/.test(t)) line = say("Fair, that came out wrong. I'll keep it simple. What do you want to do?","Okay, you're right, I got carried away. Say it your way and I'll follow.");
   else if ((m = t.match(/\byou(?:re| are) (?:so |really |very )?(smart|funny|cool|nice|weird|annoying|boring|dumb|stupid|great|awesome|good)\b/))) {
     const good = /smart|funny|cool|nice|great|awesome|good/.test(m[1]);
     line = good ? say("That means a lot. You're pretty great yourself.","Stop, you'll make me blush.") : say("Ouch. Tough crowd today.","Okay, I deserved that a little. Want to try again?");
@@ -603,25 +607,92 @@ function openChat(c) {
 $('back').onclick = () => { $('chat').hidden = true; document.body.style.overflow = ''; $('home').hidden = false; };
 $('clear').onclick = () => { current.log = []; current.mem = newMemory(); save(); showChat(); };
 
-$('send').onsubmit = e => {
+// ===== SMART BRAIN: a small open-source language model that runs on your device =====
+// It is not Claude and it needs no account or key. The model downloads once and the browser keeps it.
+let brain = null, brainState = 'off'; // off | loading | ready | failed
+const MODEL = 'onnx-community/SmolLM2-360M-Instruct';
+const setNote = text => { $('smartNote').textContent = text; };
+
+async function loadBrain() {
+  if (brainState === 'loading' || brainState === 'ready') return;
+  brainState = 'loading';
+  setNote('Loading the smart brain...');
+  try {
+    const { pipeline } = await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3');
+    const tries = navigator.gpu ? [['webgpu', 'q4f16'], ['wasm', 'q4']] : [['wasm', 'q4']];
+    let lastError;
+    for (const [device, dtype] of tries) {
+      try {
+        brain = await pipeline('text-generation', MODEL, {
+          device, dtype,
+          progress_callback: p => { if (p.status === 'progress' && p.total > 5e6) setNote('Downloading the smart brain: ' + Math.round(p.loaded / p.total * 100) + '%'); }
+        });
+        brainState = 'ready';
+        setNote('Smart brain ready. It runs on this device.');
+        return;
+      } catch (e) { lastError = e; }
+    }
+    throw lastError;
+  } catch (e) {
+    brainState = 'failed';
+    setNote("The smart brain couldn't load here, so the simple brain is answering. Open the GitHub Pages site or a saved copy of this page to use it.");
+  }
+}
+
+const ROLE_NAMES = { friend: 'a close friend', hero: 'a brave hero', villain: 'a clever villain', wizard: 'an old wizard', knight: 'a loyal knight', detective: 'a sharp detective', pirate: 'a pirate captain', vampire: 'an elegant vampire', robot: 'a curious robot', teacher: 'a teacher', alien: 'a friendly alien' };
+
+function smartMessages(c, text) {
+  const lines = (c.lines || '').split('\n').map(l => l.trim()).filter(Boolean).slice(0, 6);
+  let sys = 'You are ' + c.name + ', ' + (ROLE_NAMES[c.role] || 'a friend') + '. ' + (c.about || '') + (c.scene ? ' Setting: ' + c.scene : '') +
+    '\nYou are in a roleplay chat with the user. Stay in character. Answer what the user just said in one to three short sentences, like a real person texting. Put small actions in *stars*. Do not repeat yourself and do not say you are an AI.';
+  if (c.mem && c.mem.user && c.mem.user !== 'friend') sys += '\nThe user\'s name is ' + c.mem.user + '.';
+  if (lines.length) sys += '\nYou talk like this: ' + lines.map(l => '"' + l + '"').join(', ');
+  const history = c.log.slice(-10).map(m => ({ role: m.role, content: m.content.replace(/\n\*[^*]+\*$/, '') }));
+  return [{ role: 'system', content: sys }, ...history, { role: 'user', content: text }];
+}
+
+async function smartReply(c, text) {
+  const out = await brain(smartMessages(c, text), { max_new_tokens: 90, do_sample: true, temperature: 0.8, top_p: 0.9, repetition_penalty: 1.15 });
+  let r = String(out[0].generated_text.at(-1).content || '').trim();
+  r = r.replace(/^[^:\n]{1,20}:\s*/, m => m.toLowerCase().startsWith(c.name.toLowerCase()) ? '' : m);
+  r = r.split(/\n(?:user|you)\s*:/i)[0].trim();
+  return r.slice(0, 500);
+}
+
+const CRISIS = /^(I'm a simple program, but this matters|\(Out of character: I'm sorry\. This isn't your fault)/;
+
+try { $('smart').checked = localStorage.getItem('myBotSmart') === '1'; } catch {}
+$('smart').onchange = () => {
+  try { localStorage.setItem('myBotSmart', $('smart').checked ? '1' : '0'); } catch {}
+  if ($('smart').checked) loadBrain(); else setNote('');
+};
+if ($('smart').checked) loadBrain();
+
+$('send').onsubmit = async e => {
   e.preventDefault();
   const text = $('say').value.trim();
-  if (!text) return;
+  if (!text || $('go').disabled) return;
   $('say').value = '';
-  const reply = respond(text, current, current.mem);
-  current.log.push({ role: 'user', content: text }, { role: 'assistant', content: reply });
   const c = current;
+  // The simple brain always runs first: it keeps names, items and safety replies up to date
+  let reply = respond(text, c, c.mem);
   bubble('user', text);
-  save();
-  // Show a short typing pause, longer for longer replies
   const typing = bubble('assistant', '...');
   typing.classList.add('typing');
-  setTimeout(() => {
-    typing.classList.remove('typing');
-    typing.replaceChildren();
-    renderText(typing, reply);
-    if (current === c) $('log').scrollTop = $('log').scrollHeight;
-  }, Math.min(1800, 500 + reply.length * 12));
+  $('go').disabled = true;
+  const useSmart = $('smart').checked && brainState === 'ready' && !CRISIS.test(reply);
+  if (useSmart) {
+    try { reply = (await smartReply(c, text)) || reply; } catch { setNote('The smart brain hit a problem, so the simple brain answered.'); }
+  } else {
+    await new Promise(r => setTimeout(r, Math.min(1800, 500 + reply.length * 12)));
+  }
+  c.log.push({ role: 'user', content: text }, { role: 'assistant', content: reply });
+  save();
+  typing.classList.remove('typing');
+  typing.replaceChildren();
+  renderText(typing, reply);
+  if (current === c) $('log').scrollTop = $('log').scrollHeight;
+  $('go').disabled = false;
 };
 
 showList();
