@@ -85,7 +85,7 @@ label.box{display:block;margin:12px 0 4px;padding:10px 12px;border:1px solid var
     <input id="say" class="grow" placeholder="Message" autocomplete="off" maxlength="2000">
     <button class="primary" id="go">Send</button>
   </form>
-  <small> Version 15. Put actions in *stars*.</small>
+  <small> Version 16. Put actions in *stars*.</small>
 </section>
 </main>
 <script>
@@ -617,33 +617,39 @@ $('clear').onclick = () => { current.log = []; current.mem = newMemory(); save()
 // ===== SMART BRAIN: a small open-source language model that runs on your device =====
 // It is not Claude and it needs no account or key. The model downloads once and the browser keeps it.
 let brain = null, brainState = 'off'; // off | loading | ready | failed
-const MODEL = 'onnx-community/SmolLM2-360M-Instruct';
+const phone = /iPhone|iPad|Android/i.test(navigator.userAgent);
+// Phones get the smaller model first because big ones can run out of memory
+const MODELS = phone ? ['onnx-community/SmolLM2-135M-Instruct', 'onnx-community/SmolLM2-360M-Instruct'] : ['onnx-community/SmolLM2-360M-Instruct', 'onnx-community/SmolLM2-135M-Instruct'];
 const setNote = text => { $('smartNote').textContent = text; };
 
 async function loadBrain() {
   if (brainState === 'loading' || brainState === 'ready') return;
   brainState = 'loading';
-  setNote('Loading the smart brain...');
+  setNote('Starting the smart brain...');
+  const problems = [];
   try {
-    const { pipeline } = await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3');
-    const tries = navigator.gpu ? [['webgpu', 'q4f16'], ['wasm', 'q4']] : [['wasm', 'q4']];
-    let lastError;
-    for (const [device, dtype] of tries) {
-      try {
-        brain = await pipeline('text-generation', MODEL, {
-          device, dtype,
-          progress_callback: p => { if (p.status === 'progress' && p.total > 5e6) setNote('Downloading the smart brain: ' + Math.round(p.loaded / p.total * 100) + '%'); }
-        });
-        brainState = 'ready';
-        setNote('Smart brain ready. It runs on this device.');
-        return;
-      } catch (e) { lastError = e; }
+    const { pipeline, env } = await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1');
+    env.allowLocalModels = false;
+    const modes = navigator.gpu ? [['webgpu', 'q4f16'], ['wasm', 'q4'], ['wasm', 'q8']] : [['wasm', 'q4'], ['wasm', 'q8']];
+    for (const model of MODELS) {
+      for (const [device, dtype] of modes) {
+        try {
+          brain = await pipeline('text-generation', model, {
+            device, dtype,
+            progress_callback: p => {
+              if (p.status === 'initiate') setNote('Starting download (' + model.split('/')[1] + ')...');
+              if (p.status === 'progress' && p.total > 5e6) setNote('Downloading the smart brain: ' + Math.round(p.loaded / p.total * 100) + '%');
+            }
+          });
+          brainState = 'ready';
+          setNote('Smart brain ready (' + model.split('/')[1] + ', ' + device + '). It runs on this device.');
+          return;
+        } catch (e) { problems.push(model.split('/')[1] + ' ' + device + '/' + dtype + ': ' + String(e && e.message || e).slice(0, 90)); setNote('That one failed, trying another...'); }
+      }
     }
-    throw lastError;
-  } catch (e) {
-    brainState = 'failed';
-    setNote("The smart brain couldn't load here, so the simple brain is answering. Open the GitHub Pages site or a saved copy of this page to use it.");
-  }
+  } catch (e) { problems.push('import: ' + String(e && e.message || e).slice(0, 120)); }
+  brainState = 'failed';
+  setNote("The smart brain couldn't load, so the simple brain is answering. Untick and tick the box to try again. Details: " + problems.slice(-3).join(' | '));
 }
 
 const ROLE_NAMES = { friend: 'a close friend', hero: 'a brave hero', villain: 'a clever villain', wizard: 'an old wizard', knight: 'a loyal knight', detective: 'a sharp detective', pirate: 'a pirate captain', vampire: 'an elegant vampire', robot: 'a curious robot', teacher: 'a teacher', alien: 'a friendly alien' };
