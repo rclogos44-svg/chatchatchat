@@ -80,7 +80,7 @@ small{color:var(--muted)}
     <input id="say" class="grow" placeholder="Message" autocomplete="off" maxlength="2000">
     <button class="primary" id="go">Send</button>
   </form>
-  <small> Version 11. Put actions in *stars*.</small>
+  <small> Version 12. Put actions in *stars*.</small>
 </section>
 </main>
 <script>
@@ -172,13 +172,46 @@ EVENTS.push(
   ["weapon", /\b(sword|bow|arrow\w*|shield|axe|spear|dagger|armor)\b/, ["Good {x}. Do you know how to use it?","Keep the {x} ready, but don't swing unless we must."]],
   ["water", /\b(river|lake|ocean|sea|swim\w*|waterfall|flood)\b/, ["The {x} is deeper than it looks.","Something just moved under the {x}."]],
   ["woods", /\b(forest|woods|tree\w*|mountain\w*|desert|island|cliff|cabin|village|city)\b/, ["People who wander this {x} don't always come back.","From up here you can see the whole {x}."]],
-  ["space", /\b(space|star\w*|planet\w*|moon|galaxy|alien\w*|ufo)\b/, ["Look up. That {x} wasn't there last night.","Out there, nobody can tell us what to do."]],
+  ["space", /\b(space|stars?|starry|planet\w*|moon|galaxy|alien\w*|ufo)\b/, ["Look up. That {x} wasn't there last night.","Out there, nobody can tell us what to do."]],
   ["clue", /\b(clue|mystery|solve|suspect|thief|stole\w*|missing|detective)\b/, ["Start with what changed. What's out of place?","Whoever did it left in a hurry."]],
   ["game", /\b(play|game|hide and seek|riddle|chess|cards|truth or dare)\b/, ["A game? Fine. Loser carries the bags.","Riddle me this: what has keys but opens no doors? A piano."]],
   ["angry", /\b(angry|mad|furious|yells?|screams at|slams?)\b/, ["Breathe. Tell me who we're mad at.","Alright, let it out. Then we think."]],
   ["happy", /\b(happy|excited|glad|cheers?|yay|we did it|we won)\b/, ["We did something right for once!","Remember this moment. They don't come often."]],
   ["scared", /\b(scared|afraid|nervous|trembl\w*|shak\w*)\b/, ["Stay behind me. I've got you.","Being scared means you're paying attention."]],
   ["friend", /\b(friend|team|together|partner|trust)\w*\b/, ["Together, then. No splitting up.","I trust you. Don't make me regret it."]]
+);
+
+// ===== HEALTH, LOVE, FRIENDS, FAMILY, SPORTS =====
+const PRIORITY = new Set(["romance","heal","hurtMe","sorry","thanks","diet","mind","stress","sick","exercise","water","crush","breakup","lonely","bullied","friendFight","family2","coach","injury","bb","soccer","football","baseball","swim","run","volley","tennis","skate","gym2","tryout","win","lose"]);
+EVENTS.unshift(
+  ["diet", /\b(diet|dieting|skip(ping)? (meals|lunch|dinner|breakfast)|starv\w*|im fat|i am fat|too fat|hate my body|lose weight|burn calories|purge|throw up on purpose)\b/, ["Hey, I care about you more than any number. Eating regular meals gives you energy. If food or your body is weighing on you, please talk to a doctor or an adult you trust.","Bodies need fuel to do anything fun. Skipping meals isn't the answer. A doctor or counselor can help with this, and I'm here to listen."]],
+  ["mind", /\b(depress\w*|anxiety|anxious|panic attack|cant stop worrying|therap\w*|counsel\w*|mental health|burn(ed|t) out|numb|hopeless)\b/, ["That's heavy, and I'm glad you said it. A counselor or doctor can really help with this. Is there someone you trust you can tell?","You're not weak for feeling this way. Talking to someone, like a doctor, counselor or family, is a strong move."]],
+  ["stress", /\b(stress\w*|overwhelm\w*|too much|pressure|cant (focus|breathe|relax)|calm down|breathe|breathing)\b/, ["Try this with me: breathe in for four, hold for four, out for four. Again. Better?","One thing at a time. Pick the smallest piece and start there."]],
+  ["sick", /\b(sick|ill|fever|cough\w*|cold|flu|headache|stomach ?ache|sore throat|nausea|dizzy|rash|allerg\w*|doctor|hospital|medicine|pills?)\b/, ["That sounds rough. Rest, drink water, and if it keeps up or gets worse, see a doctor.","Take it easy today. Anything serious, like a high fever or trouble breathing, needs a doctor right away."]],
+  ["exercise", /\b(workout|exercise|gym|stretch\w*|yoga|jog\w*|push ?ups?|sit ?ups?|squats?|lift\w*|cardio|train\w*|muscle\w*|stamina|warm ?up|cool ?down)\b/, ["Good. Warm up first, and stop if something hurts.","Small and steady beats big and rare. Add a little each week."]],
+  ["water", /\b(water|hydrat\w*|thirsty|drink more)\b/, ["Water first. Brains and legs both run better on it.","Keep a bottle nearby. Thirsty usually means you waited too long."]],
+  ["crush", /\b(crush|likes me|like (him|her|them) back|ask (him|her|them) out|asked me out|has a (girlfriend|boyfriend)|flirt\w*|nervous around (him|her|them))\b/, ["A crush! Be yourself and start a normal conversation. Confidence helps.","Asking someone out is scary for everyone. Be kind, be clear, and be fine with any answer."]],
+  ["breakup", /\b(broke up|break up|breakup|dumped|heartbroken|heart ?break|ex|cheated|rejected)\b/, ["I'm sorry. That hurts for real. Give yourself time, and lean on friends.","Heartbreak heals slowly. It's okay to be sad, and it won't feel like this forever."]],
+  ["lonely", /\b(lonely|alone|no friends|nobody likes me|left out|excluded|miss (my )?friends|new school)\b/, ["You're not alone right now. I'm here. Is there a club or team where you could meet people?","Making friends takes a few tries. Start with one person and one small hello."]],
+  ["bullied", /\b(bull(y|ied|ies|ying)|picked on|makes? fun of|made fun of|teas(e|es|ed|ing) me|threaten\w*|harass\w*|spreading rumors|rumou?rs)\b/, ["That's not okay, and it's not your fault. Tell a teacher, parent or counselor, and keep any messages as proof.","You deserve to feel safe. Please tell an adult you trust about {x}."]],
+  ["friendFight", /\b(fight with my (best )?friend|friend (is|was) mad|friends? (ditched|ignored|betrayed|lied)|ghosted|best friend)\b/, ["Friendships hit rough spots. Say how you feel without blaming, and listen to their side.","If it matters to you, reach out first. A simple 'hey, can we talk?' goes far."]],
+  ["family2", /\b(parents?|grounded|curfew|chores|allowance|divorce|moving|sibling|little brother|little sister|big brother|big sister)\b/, ["Family stuff can be tough. Telling them calmly how you feel works better than arguing.","Hmm, {x}. How are you handling it?"]],
+  ["romance", /\b(kiss\w*|make out|date me|marry me|be my (girlfriend|boyfriend|partner)|i love you|hold hands|cuddle\w*|romantic|be mine)\b/, ["*a small, flustered smile* You really know how to catch someone off guard. I like it.","*steps closer* Careful, I might say yes. Then what happens in our story?","*looks away, smiling* You're sweet. Stay close, will you?"]],
+  ["bb", /\b(dunk\w*|three ?pointer|3 ?pointer|rebound\w*|dribbl\w*|layup|free throw|buzzer|alley.?oop|hoop|nba|wnba|court|crossover|steal|assist|block)\b/, ["Nice {x}! Watch the defender's hips, not the ball.","A good {x} starts with footwork. Practice it slow, then fast.","Remember: pass first, shoot second. Teams win."]],
+  ["soccer", /\b(goal|goalie|keeper|penalty|corner kick|offside|striker|midfield\w*|header|cleats|pitch|free kick|world cup|messi|ronaldo)\b/, ["Great {x}! Keep your head up and see the whole field.","The best players move even when they don't have the ball."]],
+  ["football", /\b(touchdown|quarterback|qb|tackle\w*|field goal|linebacker|wide receiver|nfl|super bowl|end zone|punt|interception)\b/, ["That {x} was clean! Great teams win with practice and teamwork.","Protect the ball and trust your line."]],
+  ["baseball", /\b(home run|pitch\w*|batter|bat|strike|inning|dugout|mlb|catcher|shortstop|bunt|steal base|glove)\b/, ["Keep your eye on the ball. A good {x} comes from a calm swing.","Baseball is a game of patience. Wait for your pitch."]],
+  ["swim", /\b(swim\w*|pool|laps?|freestyle|backstroke|butterfly|breaststroke|dive|diving|goggles)\b/, ["Long smooth strokes beat fast splashy ones. Breathe out underwater.","Good {x} form: head down, hips up, kick from the hips."]],
+  ["run", /\b(marathon|sprint\w*|5k|10k|track|cross country|relay|hurdles?|mile|personal best|pr)\b/, ["Pace yourself. Start slower than you think, and finish strong.","Rest days are part of {x} training, not a break from it."]],
+  ["volley", /\b(volleyball|spike|serve|set the ball|libero|net|block the)\b/, ["Great {x}! Call the ball and stay low.","Talk to your teammates. Volleyball is all about communication."]],
+  ["tennis", /\b(tennis|racket|racquet|forehand|backhand|deuce|ace|love fifteen|wimbledon|serve and)\b/, ["Nice {x}! Watch the ball hit the strings.","Footwork wins points before the swing does."]],
+  ["skate", /\b(skate\w*|skateboard\w*|kickflip|ollie|snowboard\w*|surf\w*|scooter|bmx|rollerblad\w*|helmet)\b/, ["Sick {x}! Wear a helmet. Even pros do.","Land the basics first and the tricks follow."]],
+  ["gym2", /\b(gymnast\w*|cheer\w*|martial arts|karate|judo|boxing|wrestl\w*|fencing|archery|rowing|climb\w*|hockey|golf|rugby|cricket|lacrosse|badminton|ping pong|table tennis)\b/, ["{x}! That takes real discipline. How long have you been at it?","Great choice. Every sport teaches something different. What got you into {x}?"]],
+  ["tryout", /\b(tryouts?|try out|make the team|made the team|cut from|got cut|varsity|jv|scholarship|draft)\b/, ["Show up, work hard, and be a good teammate. Coaches notice all three.","Whatever happens, you showed courage by going for it."]],
+  ["coach", /\b(coach|captain|referee|ref|umpire|teammate\w*|scrimmage|halftime|timeout|bench|warm-up)\b/, ["Listen to your {x}. They see things you can't from the field.","Good teams respect the {x} and each other."]],
+  ["injury", /\b(sprain\w*|twisted my|pulled a muscle|strain\w*|torn|concussion|broken (arm|leg|bone|wrist)|cramp\w*|shin splints|sore muscles?|my knee|my ankle)\b/, ["Stop and rest. Ice it, and see a doctor if it swells or won't hold weight. Injuries need care.","Don't play through pain. Get it checked, then come back strong."]],
+  ["win", /\b(we won|i won|champion\w*|trophy|medal|first place|scored|mvp|victory|undefeated)\b/, ["Yes!! You earned that {x}. How are you celebrating?","That's awesome! Hard work paid off."]],
+  ["lose", /\b(we lost|i lost|losing streak|last place|missed (the )?(shot|goal|catch|serve)|choked|benched|eliminated|got beat)\b/, ["Losses teach more than wins. What would you change next time?","Shake it off. One {x} doesn't define you."]]
 );
 
 // ===== MACHINE LEARNING: guess the meaning when no rule matches =====
@@ -326,6 +359,14 @@ function roleplay(text, ch, mem) {
   else if ((m = t.match(/your (?:favou?rite|fav) (.+)/) || t.match(/^(?:what|which) (.+?) do you (?:like|love)/)) && favorite(m[1], ch)) line = "Easy. " + favorite(m[1], ch).value + ". What's yours?";
   else if ((m = t.match(/^my favou?rite (\w+) is (.+)/))) { (mem.favs ||= {})[m[1]] = m[2]; line = m[2] + "? Good taste. I'll remember that."; }
   else if ((m = t.match(/(?:what is|whats) my favou?rite (\w+)/))) line = mem.favs?.[m[1]] ? "Your favorite " + m[1] + " is " + mem.favs[m[1]] + "." : "You haven't told me yet.";
+  else if (/how (many|much) (hours? of )?sleep/.test(t)) line = "Most teens do best with eight to ten hours. Adults usually need seven or more.";
+  else if (/how (much|many) (water|glasses)/.test(t)) line = "Enough that you rarely feel thirsty and your pee is pale. More when it's hot or you're active.";
+  else if (/how (do|can) i (get|become) (better|good|faster|stronger)/.test(t)) line = "Practice the basics on purpose, get enough sleep, eat well, and ask your coach for feedback. Progress comes slowly, then all at once.";
+  else if (/how (do|can) i (make|get) (a )?(friends?|new friends)/.test(t)) line = "Join something you like, say hi first, ask questions, and be a good listener. One real friend beats ten acquaintances.";
+  else if (/how (do|can) i (get over|move on)/.test(t)) line = "Time, honesty with yourself and good friends. Avoid checking their posts, stay busy, and let yourself feel it.";
+  else if (/how do i (tell|know) (if )?(someone|he|she|they) likes me/.test(t)) line = "Look for how they treat you: they make time, they listen, they're kind. The only sure way is to ask.";
+  else if (/what is love/.test(t)) line = "Caring about someone's happiness as much as your own. It shows up in small, steady things.";
+  else if (/favou?rite (sport|team)/.test(t) && !favorite("team", ch)) line = "Basketball, for the teamwork. Yours?";
   else if (moment === "where") line = mem.place ? "We're at the " + mem.place + "." : ch.scene || "Somewhere we probably shouldn't be.";
   else if (moment === "who") line = "I'm " + ch.name + ". " + (ch.about || "You'll figure me out.");
   else if (/how are you|you ok|are you ok|you alright/.test(t)) line = "Still standing. You?";
@@ -337,7 +378,7 @@ function roleplay(text, ch, mem) {
     if (match.length) line = pick(match, mem.last);
     else if (lines.length && Math.random() < 0.4) line = fresh(lines, mem);
     // The role's own voice wins for the big moments
-    else if (["attack","run","give","rude","sad","greet","bye","kind"].includes(moment) && !(event && ["romance","heal","hurtMe","sorry","thanks"].includes(event[0]))) line = pick(role[moment], mem.last);
+    else if (["attack","run","give","rude","sad","greet","bye","kind"].includes(moment) && !(event && PRIORITY.has(event[0]))) line = pick(role[moment], mem.last);
     else if (event) {
       const x = t.match(event[1])[0];
       line = fresh(event[2], mem).replaceAll("{x}", x);
@@ -345,7 +386,7 @@ function roleplay(text, ch, mem) {
     else line = fresh(role[moment] || role.other, mem);
   }
   mem.last = line;
-  let out = "*" + pick(role.act) + "* " + line;
+  let out = line.startsWith("*") ? line : "*" + pick(role.act) + "* " + line;
   // Every few turns, something happens to move the story along
   if (mem.turns % 5 === 0 && !/bye/.test(t)) out += "\n*" + fresh(TWISTS, mem) + "*";
   return out;
@@ -357,6 +398,8 @@ function respond(text, ch, mem) {
   // Safety comes first, with no jokes or personality
   if (/\b(kill(ing)? (myself|my self)|kms|suicid\w*|unalive|(want|wanna|going|gonna) (to )?die|end (my life|it all)|(hurt|cut|harm)(ing)? (myself|my self)|self harm|(dont|do not) (want to|wanna) (live|be alive|be here|exist|wake up)|better off (dead|without me)|no reason to live|(want|wanna) (to )?disappear|not wake up)\b/.test(t))
     return "I'm a simple program, but this matters. Please tell an adult you trust right now. In the US you can call or text 988. If you're in danger, call 911.";
+  if (/\b(hits me|hit me at home|beats me|touches me|touched me|abus\w+ me|hurts me at home|forces me|makes me do things)\b/.test(t))
+    return "(Out of character: I'm sorry. This isn't your fault, and you deserve to be safe. Please tell a trusted adult, like a teacher, counselor or relative. In the US the Childhelp hotline is 1-800-422-4453, and 911 is for emergencies.)";
   return roleplay(text, ch, mem);
 }
 
