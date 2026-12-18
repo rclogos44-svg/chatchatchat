@@ -54,6 +54,7 @@ label.box{display:block;margin:12px 0 4px;padding:10px 12px;border:1px solid var
   <h1>My Own Chat Bot</h1>
   <div id="list"></div>
   <label class="box"><input type="checkbox" id="smart" style="width:auto"> <strong>Smart brain</strong>: a small open-source AI that runs on your device, not Claude. It downloads about 250 MB once, works best on the GitHub Pages site or a saved copy, and is slower than the simple brain.</label>
+  <input id="modelId" placeholder="Model name (optional, for testing)" maxlength="120" style="margin-top:8px">
   <small id="smartNote"></small>
   <h2 id="formTitle">New character</h2>
   <form id="form">
@@ -85,7 +86,7 @@ label.box{display:block;margin:12px 0 4px;padding:10px 12px;border:1px solid var
     <input id="say" class="grow" placeholder="Message" autocomplete="off" maxlength="2000">
     <button class="primary" id="go">Send</button>
   </form>
-  <small> Version 16. Put actions in *stars*.</small>
+  <small> Version 17. Put actions in *stars*.</small>
 </section>
 </main>
 <script>
@@ -619,7 +620,8 @@ $('clear').onclick = () => { current.log = []; current.mem = newMemory(); save()
 let brain = null, brainState = 'off'; // off | loading | ready | failed
 const phone = /iPhone|iPad|Android/i.test(navigator.userAgent);
 // Phones get the smaller model first because big ones can run out of memory
-const MODELS = phone ? ['onnx-community/SmolLM2-135M-Instruct', 'onnx-community/SmolLM2-360M-Instruct'] : ['onnx-community/SmolLM2-360M-Instruct', 'onnx-community/SmolLM2-135M-Instruct'];
+const BASE_MODELS = phone ? ['HuggingFaceTB/SmolLM2-135M-Instruct', 'HuggingFaceTB/SmolLM2-360M-Instruct'] : ['HuggingFaceTB/SmolLM2-360M-Instruct', 'HuggingFaceTB/SmolLM2-135M-Instruct'];
+const customModel = () => { try { return ($('modelId').value || '').trim(); } catch { return ''; } };
 const setNote = text => { $('smartNote').textContent = text; };
 
 async function loadBrain() {
@@ -630,7 +632,8 @@ async function loadBrain() {
   try {
     const { pipeline, env } = await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1');
     env.allowLocalModels = false;
-    const modes = navigator.gpu ? [['webgpu', 'q4f16'], ['wasm', 'q4'], ['wasm', 'q8']] : [['wasm', 'q4'], ['wasm', 'q8']];
+    const modes = navigator.gpu ? [['webgpu', 'q4f16'], ['wasm', 'q4'], ['wasm', 'q8'], ['wasm', 'int8']] : [['wasm', 'q4'], ['wasm', 'q8'], ['wasm', 'int8']];
+    const MODELS = (customModel() ? [customModel()] : []).concat(BASE_MODELS);
     for (const model of MODELS) {
       for (const [device, dtype] of modes) {
         try {
@@ -644,12 +647,12 @@ async function loadBrain() {
           brainState = 'ready';
           setNote('Smart brain ready (' + model.split('/')[1] + ', ' + device + '). It runs on this device.');
           return;
-        } catch (e) { problems.push(model.split('/')[1] + ' ' + device + '/' + dtype + ': ' + String(e && e.message || e).slice(0, 90)); setNote('That one failed, trying another...'); }
+        } catch (e) { problems.push(model + ' ' + device + '/' + dtype + ': ' + String(e && e.message || e).slice(0, 80)); setNote('That one failed, trying another...'); }
       }
     }
   } catch (e) { problems.push('import: ' + String(e && e.message || e).slice(0, 120)); }
   brainState = 'failed';
-  setNote("The smart brain couldn't load, so the simple brain is answering. Untick and tick the box to try again. Details: " + problems.slice(-3).join(' | '));
+  setNote("The smart brain couldn't load, so the simple brain is answering. Untick and tick the box to try again. Details: " + problems.slice(0, 4).join(' | '));
 }
 
 const ROLE_NAMES = { friend: 'a close friend', hero: 'a brave hero', villain: 'a clever villain', wizard: 'an old wizard', knight: 'a loyal knight', detective: 'a sharp detective', pirate: 'a pirate captain', vampire: 'an elegant vampire', robot: 'a curious robot', teacher: 'a teacher', alien: 'a friendly alien' };
@@ -674,7 +677,8 @@ async function smartReply(c, text) {
 
 const CRISIS = /^(I'm a simple program, but this matters|\(Out of character: I'm sorry\. This isn't your fault)/;
 
-try { $('smart').checked = localStorage.getItem('myBotSmart') === '1'; } catch {}
+try { $('smart').checked = localStorage.getItem('myBotSmart') === '1'; $('modelId').value = localStorage.getItem('myBotModel') || ''; } catch {}
+$('modelId').onchange = () => { try { localStorage.setItem('myBotModel', $('modelId').value.trim()); } catch {} brainState = 'off'; if ($('smart').checked) loadBrain(); };
 $('smart').onchange = () => {
   try { localStorage.setItem('myBotSmart', $('smart').checked ? '1' : '0'); } catch {}
   if ($('smart').checked) loadBrain(); else setNote('');
