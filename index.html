@@ -43,6 +43,8 @@ small{color:var(--muted)}
 #list .item{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:8px}
 #list .grow{border:0;font-weight:600}
 #list .pic{width:56px;height:56px}
+.typing{opacity:.7;animation:blink 1s infinite}@keyframes blink{50%{opacity:.25}}
+@media (prefers-reduced-motion:reduce){.typing{animation:none}}
 </style>
 </head>
 <body>
@@ -80,7 +82,7 @@ small{color:var(--muted)}
     <input id="say" class="grow" placeholder="Message" autocomplete="off" maxlength="2000">
     <button class="primary" id="go">Send</button>
   </form>
-  <small> Version 12. Put actions in *stars*.</small>
+  <small> Version 13. Put actions in *stars*.</small>
 </section>
 </main>
 <script>
@@ -381,15 +383,93 @@ function roleplay(text, ch, mem) {
     else if (["attack","run","give","rude","sad","greet","bye","kind"].includes(moment) && !(event && PRIORITY.has(event[0]))) line = pick(role[moment], mem.last);
     else if (event) {
       const x = t.match(event[1])[0];
+      if (x.length > 2 && x.length < 14) (mem.mentions ||= []).push(x);
       line = fresh(event[2], mem).replaceAll("{x}", x);
     }
     else line = fresh(role[moment] || role.other, mem);
   }
   mem.last = line;
-  let out = line.startsWith("*") ? line : "*" + pick(role.act) + "* " + line;
+  let out = dress(line, role, mem, text, moment);
   // Every few turns, something happens to move the story along
   if (mem.turns % 5 === 0 && !/bye/.test(t)) out += "\n*" + fresh(TWISTS, mem) + "*";
   return out;
+}
+
+// ===== REAL-LIFE FEEL =====
+const FOLLOWS = ["What about you?","What do you think?","Then what?","Your move.","Want to take it from here?","Tell me more."];
+const mirror = (line, text) => /!|[A-Z]{3,}/.test(text) ? line.replace(/\.$/, "!") : line;
+
+// Sometimes ask something back, bring up an old detail, or skip the action, like a person would
+function dress(line, role, mem, text, moment) {
+  line = mirror(line, text);
+  const quiet = /^(bye|greet)$/.test(moment) || /\?$/.test(line) || line.startsWith("(");
+  if (!quiet && (mem.turns || 0) > 4 && Math.random() < 0.14) {
+    if (mem.likes?.length) line += " Didn't you say you like " + pick(mem.likes) + "?";
+    else if (mem.mentions?.length) line += " I'm still thinking about that " + pick(mem.mentions) + " from earlier.";
+  } else if (!quiet && Math.random() < 0.3) line += " " + pick(FOLLOWS);
+  mem.askedQ = /\?$/.test(line);
+  return line.startsWith("*") || Math.random() < 0.3 ? line : "*" + pick(role.act) + "* " + line;
+}
+
+const JOKES = ["Why don't skeletons fight each other? They don't have the guts.","What do you call a fake noodle? An impasta.","Why did the scarecrow win an award? He was outstanding in his field.","I told my computer I needed a break. Now it won't stop sending me vacation ads.","What has hands but can't clap? A clock."];
+const RIDDLES = ["What has keys but opens no doors? A piano.","What gets wetter the more it dries? A towel.","What can you catch but not throw? A cold."];
+const LIKES = /^i (?:really |also )?(?:like|love|enjoy|play|watch|listen to|collect) (.+)/;
+
+// Everyday small talk: returns a line, or null to let the story engine answer
+function smallTalk(text, ch, mem) {
+  const t = clean(text);
+  if (text.trim().startsWith("*") || (ch.only && (ch.lines || "").trim())) return null;
+  const hour = new Date().getHours(), part = hour < 5 ? "night" : hour < 12 ? "morning" : hour < 18 ? "afternoon" : "evening";
+  let m, line = null;
+  const strongEvent = EVENTS.some(e => e[1].test(t));
+  const liked = t.match(LIKES);
+  if (liked && liked[1] !== "you" && liked[1].split(" ").length < 5) (mem.likes ||= []).includes(liked[1]) || mem.likes.push(liked[1]);
+  const say = (...opts) => pick(opts, mem.last);
+
+  if (/^(good ?night|gn|night night|sleep well)$/.test(t)) line = say("Night. Sleep well.","Sleep tight. See you tomorrow.");
+  else if (/^(good )?(morning|afternoon|evening|night)$/.test(t) || (/^(hi|hey|hello|yo|sup|hiya)$/.test(t) && !(mem.turns > 1)))
+    line = part === "night" ? say("You're up late. Everything okay?","Late one, huh? What's keeping you up?") : part === "morning" ? say("Morning. Did you sleep okay?","Early start! Coffee yet?") : say("Hey, good " + part + ". How's your day going?","Hey you. What's new this " + part + "?");
+  else if (/(how was your day|hows your day|how is your day|how has your day)/.test(t)) line = say("Long, but better now that you're here. How was yours?","Busy, honestly. How was yours?");
+  else if (/^(whats up|wassup|what up|sup|how are you|how are u|hows it going|you good)$/.test(t)) line = say("Not much, just hanging around. You?","Can't complain. How are you really doing?","Pretty good. You?");
+  else if (/(tell me|know|got) (a )?(joke)|^(joke|another joke)$|make me laugh/.test(t)) line = pick(JOKES, mem.last);
+  else if (/riddle/.test(t)) line = pick(RIDDLES, mem.last);
+  else if (/what time is it|whats the time/.test(t)) line = "About " + new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) + ". Why, got somewhere to be?";
+  else if (/what (day|date) is it|whats the date|whats today/.test(t)) line = "It's " + new Date().toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" }) + ".";
+  else if ((m = text.match(/(-?\d+(?:\.\d+)?)\s*([-+*\/x])\s*(-?\d+(?:\.\d+)?)/)) && !/\b(am|pm)\b/.test(t)) {
+    const a = +m[1], b = +m[3];
+    line = m[2] === "/" && b === 0 ? "Dividing by zero? Now you're just trying to break me." : "That's " + Math.round({ "+": a + b, "-": a - b, "*": a * b, x: a * b, "/": a / b }[m[2]] * 10000) / 10000 + ".";
+  }
+  else if (/^(lol|lmao|haha+|hehe+|rofl|xd|lmfao)$/.test(t)) line = say("Ha, okay, that was funny.","Glad someone's laughing.","You're laughing, so I'll take the win.");
+  else if (/^(ok|okay|k|kk|alright|mhm|uh huh|right|true|yup|fine|fair)$/.test(t)) line = mem.askedQ ? say("Good. Then let's go with that.","Alright, I'm glad we agree.") : say("Alright. So what's next?","Mm. Anything else on your mind?","Right. Want to change the subject?");
+  else if (/^(idk|i dont know|dunno|not sure|maybe|hmm+|um+|uh+)$/.test(t)) line = say("That's fine, we can figure it out as we go.","No rush. Take your time.","Fair enough. Want me to pick for us?");
+  else if (/^(wow|whoa|omg|no way|really|seriously|damn|nice|cool|sick|dope)$/.test(t)) line = say("Right? I couldn't believe it either.","I know! It surprised me too.","Told you.");
+  else if (/^(\?+|huh|wdym|what do you mean|what)$/.test(t)) line = "Sorry, I got ahead of myself. Let me say it simpler: " + (mem.last ? mem.last.replace(/^\*[^*]+\*\s*/, "") : "I'm just curious what you think.");
+  else if (/(you (already )?(said|told me) that|you keep (saying|repeating))/.test(t)) line = say("You're right, I'm repeating myself. New topic: what's the best thing that happened to you this week?","Ha, fair. Let me try something different. What's been on your mind?");
+  else if (/(doesnt|does not|dont) make sense|youre (not making sense|confusing)|you make no sense/.test(t)) line = "Fair. I'm not perfect at this. Tell me in your own words and I'll follow.";
+  else if ((m = t.match(/\byou(?:re| are) (?:so |really |very )?(smart|funny|cool|nice|weird|annoying|boring|dumb|stupid|great|awesome|good)\b/))) {
+    const good = /smart|funny|cool|nice|great|awesome|good/.test(m[1]);
+    line = good ? say("That means a lot. You're pretty great yourself.","Stop, you'll make me blush.") : say("Ouch. Tough crowd today.","Okay, I deserved that a little. Want to try again?");
+  }
+  else if ((m = t.match(/^do you (?:like|love|enjoy) (.+)/)) && m[1].split(" ").length < 5) {
+    const seed = [...(ch.name + m[1])].reduce((n, c) => n + c.charCodeAt(0), 0);
+    line = seed % 3 === 0 ? "Honestly, not really my thing. Why, do you?" : "I do, actually. Something about " + m[1] + " just works for me. You?";
+  }
+  else if ((m = t.match(/^have you ever (.+)/))) line = say("Once. It did not go well.","Never, but I'd try it. You?","More times than I'd like to admit.");
+  else if (/how old are you/.test(t)) line = say("Old enough to know better.","Older than I look.");
+  else if (/where (are you from|do you live)/.test(t)) line = ch.about ? "Mostly " + (ch.scene ? ch.scene.replace(/\.$/, "") : "around here") + ". " + ch.about : "Around here. It's home.";
+  else if (!strongEvent && (m = t.match(LIKES)) && m[1] !== "you" && m[1].split(" ").length < 5) {
+    line = say("Oh, nice, " + m[1] + ". What got you into it?","I can see why. What's your favorite part of " + m[1] + "?","Cool. How long have you been into " + m[1] + "?");
+  }
+  else if (/what do i like|what do i love/.test(t)) line = mem.likes?.length ? "You like " + mem.likes.join(", ") + ". Am I right?" : "You haven't told me. What do you like?";
+  else if (/\b(plans|weekend|tomorrow|tonight|later today)\b/.test(t) && !strongEvent) line = say("Nothing set in stone. Got something in mind?","I'm open. What are you thinking?");
+  else if (/\b(job|boss|coworker|paycheck|rent|salary|work(?! out))\b/.test(t) && !strongEvent) line = say("Work can eat your whole week. How's yours going?","Money and work, huh. The grown-up stuff. Want to vent?");
+  else if (/\b(song|music|album|playlist|concert|band)\b/.test(t) && !strongEvent) line = say("What have you had on repeat lately?","Music changes everything. Who do you listen to?");
+  else if (/\b(movie|show|series|netflix|anime|episode)\b/.test(t) && !strongEvent) line = say("Seen anything good lately?","Ooh, what's it about?");
+  else if (/\b(phone|text|texted|instagram|tiktok|snapchat|youtube|twitter|discord)\b/.test(t) && !strongEvent) line = say("Put it down a second and tell me what's going on in the real world.","Screens, huh. What did you see?");
+  else if (/\b(coffee|tea|boba|latte)\b/.test(t) && !strongEvent) line = say("Now I want one. How do you take it?","Coffee or tea? Pick a side.");
+  else if (/\b(bored|boring)\b/.test(t) && !strongEvent) line = say("Okay, let's fix that. Joke, riddle, or a story?","Boredom is just a story waiting to happen. Pick: joke, riddle, or adventure?");
+  if (line) { mem.turns = (mem.turns || 0) + 1; mem.last = line; }
+  return line;
 }
 
 // Every message goes through here
@@ -400,6 +480,8 @@ function respond(text, ch, mem) {
     return "I'm a simple program, but this matters. Please tell an adult you trust right now. In the US you can call or text 988. If you're in danger, call 911.";
   if (/\b(hits me|hit me at home|beats me|touches me|touched me|abus\w+ me|hurts me at home|forces me|makes me do things)\b/.test(t))
     return "(Out of character: I'm sorry. This isn't your fault, and you deserve to be safe. Please tell a trusted adult, like a teacher, counselor or relative. In the US the Childhelp hotline is 1-800-422-4453, and 911 is for emergencies.)";
+  const chat = smallTalk(text, ch, mem);
+  if (chat) return dress(chat, ROLES[ch.role] || ROLES.friend, mem, text, /^(good ?night|gn|night night|sleep well)$/.test(clean(text)) ? "bye" : "other");
   return roleplay(text, ch, mem);
 }
 
@@ -477,6 +559,13 @@ $('form').onsubmit = async e => {
   resetForm(); save(); showList();
 };
 
+function renderText(d, text) {
+  text.split(/(\*[^*\n]+\*)/).forEach(part => {
+    if (/^\*[^*]+\*$/.test(part)) { const em = document.createElement('em'); em.textContent = part.slice(1, -1); d.append(em); }
+    else d.append(part);
+  });
+}
+
 function bubble(role, text) {
   const d = document.createElement('div');
   d.className = 'msg' + (role === 'user' ? ' me' : '');
@@ -521,8 +610,18 @@ $('send').onsubmit = e => {
   $('say').value = '';
   const reply = respond(text, current, current.mem);
   current.log.push({ role: 'user', content: text }, { role: 'assistant', content: reply });
-  bubble('user', text); bubble('assistant', reply);
+  const c = current;
+  bubble('user', text);
   save();
+  // Show a short typing pause, longer for longer replies
+  const typing = bubble('assistant', '...');
+  typing.classList.add('typing');
+  setTimeout(() => {
+    typing.classList.remove('typing');
+    typing.replaceChildren();
+    renderText(typing, reply);
+    if (current === c) $('log').scrollTop = $('log').scrollHeight;
+  }, Math.min(1800, 500 + reply.length * 12));
 };
 
 showList();
