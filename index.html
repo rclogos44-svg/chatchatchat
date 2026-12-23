@@ -54,6 +54,12 @@ label.box{display:block;margin:12px 0 4px;padding:10px 12px;border:1px solid var
   <h1>My Own Chat Bot</h1>
   <div id="list"></div>
   <label class="box"><input type="checkbox" id="smart" style="width:auto"> <strong>Smart brain</strong>: a small open-source AI that runs on your device, not Claude. It downloads about 250 MB once, works best on the GitHub Pages site or a saved copy, and is slower than the simple brain.</label>
+  <select id="size" aria-label="Smart brain size" style="margin-top:8px">
+    <option value="fast">Fast and small (about 100 MB, sillier)</option>
+    <option value="balanced" selected>Balanced (about 200 MB)</option>
+    <option value="better">Better (about 400 MB, smarter)</option>
+    <option value="biggest">Biggest (about 1 GB, needs a strong computer)</option>
+  </select>
   <input id="modelId" placeholder="Model name (optional, for testing)" maxlength="120" style="margin-top:8px">
   <small id="smartNote"></small>
   <h2 id="formTitle">New character</h2>
@@ -86,7 +92,7 @@ label.box{display:block;margin:12px 0 4px;padding:10px 12px;border:1px solid var
     <input id="say" class="grow" placeholder="Message" autocomplete="off" maxlength="2000">
     <button class="primary" id="go">Send</button>
   </form>
-  <small> Version 17. Put actions in *stars*.</small>
+  <small> Version 18. Put actions in *stars*.</small>
 </section>
 </main>
 <script>
@@ -618,9 +624,12 @@ $('clear').onclick = () => { current.log = []; current.mem = newMemory(); save()
 // ===== SMART BRAIN: a small open-source language model that runs on your device =====
 // It is not Claude and it needs no account or key. The model downloads once and the browser keeps it.
 let brain = null, brainState = 'off'; // off | loading | ready | failed
-const phone = /iPhone|iPad|Android/i.test(navigator.userAgent);
-// Phones get the smaller model first because big ones can run out of memory
-const BASE_MODELS = phone ? ['HuggingFaceTB/SmolLM2-135M-Instruct', 'HuggingFaceTB/SmolLM2-360M-Instruct'] : ['HuggingFaceTB/SmolLM2-360M-Instruct', 'HuggingFaceTB/SmolLM2-135M-Instruct'];
+const SIZES = {
+  fast: ['HuggingFaceTB/SmolLM2-135M-Instruct'],
+  balanced: ['HuggingFaceTB/SmolLM2-360M-Instruct', 'HuggingFaceTB/SmolLM2-135M-Instruct'],
+  better: ['onnx-community/Qwen2.5-0.5B-Instruct', 'HuggingFaceTB/SmolLM2-360M-Instruct'],
+  biggest: ['HuggingFaceTB/SmolLM2-1.7B-Instruct']
+};
 const customModel = () => { try { return ($('modelId').value || '').trim(); } catch { return ''; } };
 const setNote = text => { $('smartNote').textContent = text; };
 
@@ -632,8 +641,9 @@ async function loadBrain() {
   try {
     const { pipeline, env } = await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1');
     env.allowLocalModels = false;
-    const modes = navigator.gpu ? [['webgpu', 'q4f16'], ['wasm', 'q4'], ['wasm', 'q8'], ['wasm', 'int8']] : [['wasm', 'q4'], ['wasm', 'q8'], ['wasm', 'int8']];
-    const MODELS = (customModel() ? [customModel()] : []).concat(BASE_MODELS);
+    const modes = size === 'biggest' ? [['webgpu', 'q4f16']] : navigator.gpu ? [['webgpu', 'q4f16'], ['wasm', 'q4'], ['wasm', 'q8'], ['wasm', 'int8']] : [['wasm', 'q4'], ['wasm', 'q8'], ['wasm', 'int8']];
+    const size = $('size').value;
+    const MODELS = (customModel() ? [customModel()] : []).concat(SIZES[size] || SIZES.balanced);
     for (const model of MODELS) {
       for (const [device, dtype] of modes) {
         try {
@@ -660,24 +670,38 @@ const ROLE_NAMES = { friend: 'a close friend', hero: 'a brave hero', villain: 'a
 function smartMessages(c, text) {
   const lines = (c.lines || '').split('\n').map(l => l.trim()).filter(Boolean).slice(0, 6);
   let sys = 'You are ' + c.name + ', ' + (ROLE_NAMES[c.role] || 'a friend') + '. ' + (c.about || '') + (c.scene ? ' Setting: ' + c.scene : '') +
-    '\nYou are in a roleplay chat with the user. Stay in character. Answer what the user just said in one to three short sentences, like a real person texting. Put small actions in *stars*. Do not repeat yourself and do not say you are an AI.';
+    '\nYou are texting with the user in a roleplay chat. Write only ' + c.name + "'s next message. Reply directly to what the user just said. Use one or two short sentences, under 25 words, casual like a real person. Never lecture, never write lists, never repeat yourself, and never say you are an AI. You may start with one small action in *stars*.";
   if (c.mem && c.mem.user && c.mem.user !== 'friend') sys += '\nThe user\'s name is ' + c.mem.user + '.';
   if (lines.length) sys += '\nYou talk like this: ' + lines.map(l => '"' + l + '"').join(', ');
-  const history = c.log.slice(-10).map(m => ({ role: m.role, content: m.content.replace(/\n\*[^*]+\*$/, '') }));
+  const history = c.log.slice(-8).map(m => ({ role: m.role, content: m.content.replace(/\n\*[^*]+\*$/, '') }));
+  if (!history.length && c.hello) history.push({ role: 'assistant', content: c.hello });
   return [{ role: 'system', content: sys }, ...history, { role: 'user', content: text }];
 }
 
+// Keep small-model replies short and sane
+function tidy(raw, name) {
+  let r = String(raw || '').trim().split(/\n\s*\n|\n(?:user|you|assistant)\s*:/i)[0].replace(/\s*\n\s*/g, ' ').trim();
+  r = r.replace(new RegExp('^' + name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*:\\s*', 'i'), '');
+  // Rambling or trailing-off replies mean the small model lost the thread, so let the simple brain answer
+  if (r.split(/\s+/).length > 50 || (r.match(/\.\.\./g) || []).length > 1 || r.replace(/[^a-z]/gi, '').length < 2) return '';
+  const sentences = r.match(/[^.!?]+(?:[.!?]+|$)["')*\]]*/g) || [r];
+  r = sentences.slice(0, 2).join('').trim();
+  if (r.length > 220) { r = r.slice(0, 220); const cut = Math.max(r.lastIndexOf('. '), r.lastIndexOf('! '), r.lastIndexOf('? ')); r = cut > 60 ? r.slice(0, cut + 1) : r.replace(/\s+\S*$/, '') + '...'; }
+  const dots = (r.match(/\.\.\./g) || []).length, wordsList = r.toLowerCase().split(/\s+/);
+  const worst = Math.max(0, ...Object.values(wordsList.reduce((m, w) => (m[w] = (m[w] || 0) + 1, m), {})));
+  if (r.length < 2 || dots > 2 || (wordsList.length > 8 && worst > 4)) return '';
+  return r;
+}
+
 async function smartReply(c, text) {
-  const out = await brain(smartMessages(c, text), { max_new_tokens: 90, do_sample: true, temperature: 0.8, top_p: 0.9, repetition_penalty: 1.15 });
-  let r = String(out[0].generated_text.at(-1).content || '').trim();
-  r = r.replace(/^[^:\n]{1,20}:\s*/, m => m.toLowerCase().startsWith(c.name.toLowerCase()) ? '' : m);
-  r = r.split(/\n(?:user|you)\s*:/i)[0].trim();
-  return r.slice(0, 500);
+  const out = await brain(smartMessages(c, text), { max_new_tokens: 60, do_sample: true, temperature: 0.6, top_p: 0.9, top_k: 40, repetition_penalty: 1.15 });
+  return tidy(out[0].generated_text.at(-1).content, c.name);
 }
 
 const CRISIS = /^(I'm a simple program, but this matters|\(Out of character: I'm sorry\. This isn't your fault)/;
 
-try { $('smart').checked = localStorage.getItem('myBotSmart') === '1'; $('modelId').value = localStorage.getItem('myBotModel') || ''; } catch {}
+try { if (localStorage.getItem('myBotSize')) $('size').value = localStorage.getItem('myBotSize'); $('smart').checked = localStorage.getItem('myBotSmart') === '1'; $('modelId').value = localStorage.getItem('myBotModel') || ''; } catch {}
+$('size').onchange = () => { try { localStorage.setItem('myBotSize', $('size').value); } catch {} brainState = 'off'; brain = null; if ($('smart').checked) loadBrain(); };
 $('modelId').onchange = () => { try { localStorage.setItem('myBotModel', $('modelId').value.trim()); } catch {} brainState = 'off'; if ($('smart').checked) loadBrain(); };
 $('smart').onchange = () => {
   try { localStorage.setItem('myBotSmart', $('smart').checked ? '1' : '0'); } catch {}
